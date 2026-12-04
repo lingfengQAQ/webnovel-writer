@@ -9,6 +9,7 @@ import {
 } from '../src/index'
 import { ingestFindings, registerDefaultChecks, resetChecks, runCanonCheck, runReview } from '@webnovel/review'
 import { checkFidelity } from '@webnovel/polish'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 const key = { 卷: 1, 章: 51, 章名: '审计章' } as const
@@ -58,7 +59,7 @@ function finishSemanticModules(root: string): void {
 }
 
 beforeEach(() => { resetChecks(); registerDefaultChecks() })
-afterAll(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
+afterAll(() => { for (const root of roots.splice(0)) removeFixtureSync(root) })
 
 describe('R1/R6/R7 review applicability', () => {
   it('rejects late findings after the pending draft changes', () => {

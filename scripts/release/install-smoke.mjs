@@ -67,7 +67,7 @@ let fixtureRegistry
 let fixtureRegistryUrl
 try {
   // Hosted Windows runners with a cold npm cache reached ~15 minutes for the DSH tree; give the network/unpack step 25 minutes without weakening checks.
-  log('install-host', run(npm, ['install', '--prefix', host, '--save-exact', '--no-audit', '--no-fund', '--prefer-online', `@deepseek-ai/dsh@${effectiveBaseline.registry.version}`, 'pnpm@11.27.1'], host, 25 * 60 * 1000))
+  log('install-host', run(npm, ['install', '--prefix', host, '--save-exact', '--no-audit', '--no-fund', `@deepseek-ai/dsh@${effectiveBaseline.registry.version}`, 'pnpm@11.27.1'], host, 25 * 60 * 1000))
   const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
   env[pathKey] = path.join(host, 'node_modules/.bin') + path.delimiter + (env[pathKey] ?? '')
   report.hostPackageManager = 'pnpm@11.27.1'

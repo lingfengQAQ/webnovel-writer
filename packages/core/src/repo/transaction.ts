@@ -15,6 +15,7 @@ import { currentBookProvenance, GUARD_STALE_MS, lockIsStale, RUNTIME_DIR, TRANSA
 export const QUARANTINE_DIR = `${RUNTIME_DIR}/quarantine`
 import { canonicalizePath, isInsideCanonicalRoot } from '../gate/canonical'
 import { safeRelPath } from './rel-path'
+import { sealedChapterReason, type CheckUnsignedFinal } from './chapter-seal'
 
 export interface OperationProvenance {
   readonly operationId?: string
@@ -381,16 +382,22 @@ function recoverLocked(root: string): QuarantineRecord[] {
 }
 
 export function assertWritableTargets(bookRoot: string, relPaths: readonly string[]): void {
+  checkWritableTargets(bookRoot, relPaths)
+}
+
+function checkWritableTargets(bookRoot: string, relPaths: readonly string[], checkUnsignedFinal?: CheckUnsignedFinal): void {
   const root = canonicalizePath(bookRoot)
-  const identity = (rel: string): string => {
-    const canonical = canonicalizePath(inside(root, safeRel(rel)))
-    return process.platform === 'win32' ? canonical.toLowerCase() : canonical
+  const physical = (rel: string): string => canonicalizePath(inside(root, safeRel(rel)))
+  const identity = (absolute: string): string => process.platform === 'win32' ? absolute.toLowerCase() : absolute
+  const resolved = relPaths.map(physical)
+  const requested = new Set(resolved.map(identity))
+  const blocked = listQuarantined(root).filter((record) => record.targets === null || record.targets.some((target) => requested.has(identity(physical(target)))))
+  if (blocked.length) {
+    const record = blocked[0]!
+    throw new TransactionConflictError(`目标文件属于已隔离的冲突事务，暂不能写入：${record.targets === null ? '隔离事务的目标未知，所有写入暂停' : relPaths.join('、')}。请先核对 ${record.location} 中的备份，处理后删除该目录`, blocked)
   }
-  const requested = new Set(relPaths.map(identity))
-  const blocked = listQuarantined(root).filter((record) => record.targets === null || record.targets.some((target) => requested.has(identity(target))))
-  if (blocked.length === 0) return
-  const record = blocked[0]!
-  throw new TransactionConflictError(`目标文件属于已隔离的冲突事务，暂不能写入：${record.targets === null ? '隔离事务的目标未知，所有写入暂停' : relPaths.join('、')}。请先核对 ${record.location} 中的备份，处理后删除该目录`, blocked)
+  const sealed = sealedChapterReason(root, [...relPaths, ...resolved.map(target => path.relative(root, target))], checkUnsignedFinal)
+  if (sealed) throw new Error(sealed)
 }
 
 /** 创建、执行并在成功后提交一个多文件事务。 */
@@ -399,11 +406,19 @@ export function runTransaction(
   ops: readonly { readonly relPath: string; readonly content: string }[],
   options: TransactionOptions = {},
 ): void {
+  runChapterTransaction(bookRoot, ops, options)
+}
+
+export function runBookUpgradeTransaction(bookRoot: string, ops: readonly { readonly relPath: string; readonly content: string }[], options: TransactionOptions, checkUnsignedFinal: CheckUnsignedFinal): void {
+  runChapterTransaction(bookRoot, ops, options, checkUnsignedFinal)
+}
+
+function runChapterTransaction(bookRoot: string, ops: readonly { readonly relPath: string; readonly content: string }[], options: TransactionOptions, checkUnsignedFinal?: CheckUnsignedFinal): void {
   withBookLock(bookRoot, () => {
     const root = canonicalizePath(bookRoot)
     recoverLocked(root)
     const relPaths = ops.map((op) => safeRel(op.relPath))
-    assertWritableTargets(root, relPaths)
+    checkWritableTargets(root, relPaths, checkUnsignedFinal)
     runLocked(root, ops, options)
   }, { ...options.provenance, targets: ops.map((op) => op.relPath) })
 }

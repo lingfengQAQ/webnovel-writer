@@ -47,6 +47,10 @@ export function chapterNo(n: number): string {
   return String(n).padStart(4, '0')
 }
 
+export function normalizeChapterName(name: string): string {
+  return name.replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, '')
+}
+
 /** Windows 保留名(不带扩展名视角)。 */
 const RESERVED = new Set([
   'CON', 'PRN', 'AUX', 'NUL',

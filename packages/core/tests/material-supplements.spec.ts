@@ -22,7 +22,7 @@ function fixture() {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-supplements-'))
   roots.push(workspace)
   const root = path.join(workspace, '测试书')
-  makeFixtureBook(root, 3)
+  makeFixtureBook(root, 3, { 在写章: [key.章] })
   const put = (base: string, rel: string, body: string) => {
     fs.mkdirSync(path.dirname(path.join(base, rel)), { recursive: true })
     fs.writeFileSync(path.join(base, rel), body)

@@ -8,6 +8,7 @@ import { parseDocument, serializeDocument } from '../src/repo/frontmatter'
 import { paths } from '../src/repo/paths'
 import { listChapterDrafts, nextDraftFileName } from '../src/repo/drafts'
 import { scanChapter } from '../src/derive/scan'
+import { computePack } from '../src/prepare/pack'
 import { removeSync } from '../src/repo/remove'
 
 let root: string
@@ -35,6 +36,51 @@ beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-author
 afterEach(() => { removeSync(root) })
 
 describe('作者文档保存边界', () => {
+  it('风险稿普通保存保留原待审，明确送审才在同一事务中切换稿件', () => {
+    put(paths.契约(), serializeDocument({ 书id: 'author-document-test' }, '合成测试用书'))
+    const old = draft()
+    const candidate = '草稿区/草稿/卷01-开篇/稿2.md'
+    const risk = put(candidate, serializeDocument({ 身份: draftKey, 版本: 2, 父版本: 1, 角色: '草稿', 选定: false, 保真风险: ['待核对的改动'] }, '初版改写。'))
+    const alternate = saveAuthorDocument(root, { path: candidate, expectedHash: documentHash(risk), body: '作者核对中的备选。', provenance })
+    const drafts = () => listChapterDrafts(root, draftKey)
+    const packSource = () => {
+      const pack = computePack(root, draftKey)
+      expect(pack.ok, pack.reason).toBe(true)
+      return JSON.parse(pack.文件!.find(file => file.relPath.endsWith('/清单.json'))!.content).草稿留档.sourceDraft
+    }
+    expect(fs.readFileSync(path.join(root, old.relative), 'utf8')).toBe(old.text)
+    expect(drafts().filter(item => item.选定).map(item => item.relPath)).toEqual([old.relative])
+    expect(drafts().find(item => item.relPath === alternate.path)?.text).toContain('待核对的改动')
+    expect(packSource()).toBe(old.relative)
+    const submit = { path: alternate.path, expectedHash: alternate.hash, body: alternate.body, submitForReview: true, provenance, operationId }
+    const sent = saveAuthorDocument(root, submit)
+    expect(sent.changed).toBe(true)
+    expect(drafts().filter(item => item.角色 === '待审稿' && item.选定).map(item => item.relPath)).toEqual([sent.path])
+    expect(drafts().find(item => item.relPath === old.relative)?.角色).toBe('草稿')
+    expect(drafts().find(item => item.relPath === sent.path)?.text).not.toContain('待核对的改动')
+    expect(packSource()).toBe(sent.path)
+    expect(saveAuthorDocument(root, submit)).toEqual(sent)
+    expect(() => saveAuthorDocument(root, { ...submit, submitForReview: false })).toThrow(/编号/)
+  })
+
+  it('较新的未选备选稿不妨碍修改当前唯一待审稿；新版本号不与备选冲突', () => {
+    const pending = draft()
+    const backup = draft('草稿', 5, '稿2.md')
+    const saved = saveAuthorDocument(root, { path: pending.relative, expectedHash: documentHash(pending.text), body: '作者修改待审原稿。', provenance })
+    const next = parseDocument(fs.readFileSync(path.join(root, saved.path), 'utf8'))
+    expect(next).toMatchObject({ ok: true, data: { fields: { 版本: 6, 父版本: 1, 角色: '待审稿', 选定: true } } })
+    expect(fs.readFileSync(path.join(root, backup.relative), 'utf8')).toBe(backup.text)
+  })
+
+  it('未选初稿普通保存不会凭空送审，回执明确没有待审稿', () => {
+    const first = draft('草稿')
+    const saved = saveAuthorDocument(root, { path: first.relative, expectedHash: documentHash(first.text), body: '作者的备选版本', provenance })
+    expect(saved.pendingDraftPath).toBeNull()
+    expect(listChapterDrafts(root, draftKey).some(item => item.选定 || item.角色 === '待审稿')).toBe(false)
+    const sent = saveAuthorDocument(root, { path: saved.path, expectedHash: saved.hash, body: saved.body, submitForReview: true, provenance })
+    expect(sent.pendingDraftPath).toBe(sent.path)
+  })
+
   it('拒绝穿越、隐藏文件、盘符、备用数据流和目录别名', () => {
     for (const relative of ['../secret.md', '/absolute.md', 'C:/book.md', '.webnovel/x.md', 'a/node_modules/x.md', 'a/file.md:stream', 'a./x.md', 'a//x.md']) expect(() => authorDocumentPath(root, relative)).toThrow()
     fs.mkdirSync(path.join(root, '定稿'))

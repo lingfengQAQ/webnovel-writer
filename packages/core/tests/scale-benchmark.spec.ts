@@ -3,12 +3,13 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import {
-  assembleMaterials, deriveChapterFacts, listChapters, loadMaterialPackage,
+  assembleMaterials, computeMaterials, deriveChapterFacts, listChapters, loadMaterialPackage,
   paths, queryLedger, scanChapter, serializeDocument, syncFinalizedIndex,
   searchFinalized, writeAuthorMemory,
 } from '../src/index'
-import { makeFixtureBook } from './helpers/fixture-book'
+import { makeFixtureBook, writeFixtureOutline } from './helpers/fixture-book'
 import type { EmbeddingProvider } from '../src/retrieval/types'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 /** 确定性嵌入桩（无网络）：文本码位伪向量，供容量基准测量索引构建路径，不冒充真实嵌入质量。 */
 const stubVec = (text: string): readonly number[] => {
@@ -36,7 +37,7 @@ const roots: string[] = []
 afterAll(() => {
   if (KEEP) return
   for (const root of roots) {
-    try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 300 }) } catch { /* %TEMP% 残留无害 */ }
+    try { removeFixtureSync(root) } catch { /* %TEMP% 残留无害 */ }
   }
 })
 
@@ -61,7 +62,8 @@ function makeBook(label: string, chapters: number, opts?: { 记忆条数?: numbe
   makeFixtureBook(root, chapters, { 每卷章数: 50 })
   // 夹具补记：末章须见于本卷卷纲脚手架（真实书里卷纲随章滚动补记）
   const lateVol = Math.ceil(chapters / 50)
-  fs.appendFileSync(path.join(root, paths.卷纲(lateVol)), `\n- 卷末收束：章${chapters} 〔已确认〕\n`, 'utf-8')
+  writeFixtureOutline(root, lateVol, chapters + 1)
+  fs.appendFileSync(path.join(root, paths.卷纲(lateVol)), `\n- 卷末收束：章${chapters + 1} 〔已确认〕\n`, 'utf-8')
   const memoryCount = opts?.记忆条数 ?? 0
   for (let i = 1; i <= memoryCount; i++) {
     const r = writeAuthorMemory(root, {
@@ -106,7 +108,7 @@ function charCount(root: string): number {
 }
 
 async function benchBook(label: string, root: string, chapters: number): Promise<void> {
-  const late = { 卷: Math.ceil(chapters / 50), 章: chapters, 章名: `章${chapters}` }
+  const late = { 卷: Math.ceil(chapters / 50), 章: chapters + 1, 章名: `章${chapters + 1}` }
   const early = { 卷: 1, 章: 1, 章名: '章1' }
 
   timeOp('listChapters', label, () => {
@@ -156,7 +158,7 @@ async function benchBook(label: string, root: string, chapters: number): Promise
   searchTimes.sort((a, b) => a - b)
   results.push({ op: 'searchFinalized(关键词)', book: label, median: searchTimes[Math.floor(searchTimes.length / 2)]!, p95: searchTimes[searchTimes.length - 1]!, detail: syncDetail })
   // 历史章界不变量：首章与末章材料均不得串入未来章事实
-  expect(assembleMaterials(root, early).ok).toBe(true)
+  expect(computeMaterials(root, early).ok).toBe(true)
   const latePkg = loadMaterialPackage(root, late)
   expect(latePkg.问题).toEqual([])
   const lateText = JSON.stringify(latePkg.段)

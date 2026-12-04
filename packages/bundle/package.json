@@ -1,6 +1,6 @@
 {
   "name": "@linfengqaqtat/dsh-scriptor",
-  "version": "8.4.2",
+  "version": "8.4.3",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -118,7 +118,7 @@
     "@webnovel/review": "workspace:*",
     "d3-force": "3.0.0",
     "diff": "8.0.3",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "esbuild": "0.28.2",
     "markdown-it": "14.3.3",
     "react": "18.3.1",
@@ -149,7 +149,7 @@
   "description": "Webnovel Writer：DSH 长篇网文写作工作台",
   "license": "GPL-3.0-only",
   "engines": {
-    "node": ">=24.9.0",
+    "node": ">=24.21.0",
     "dsh": ">=0.2.2-rc.1 <0.3.0-0"
   },
   "peerDependencies": {

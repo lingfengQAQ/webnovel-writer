@@ -10,6 +10,7 @@ import {
   bumpVersion,
   composeBody,
   demoteOtherPendingDrafts,
+  draftFidelityRisks,
   extractVersionFields,
   initialVersion,
   nextDraftFileName,
@@ -116,7 +117,10 @@ function polishDraftLocked(bookRoot: string, key: PolishInput): PolishResult {
   const split = splitCandidateFacts(src.body)
   const applied = applyPolishRules(split.prose)
   const outline = readText(bookRoot, paths.确认细纲(key.卷, key.章, key.章名)) ?? ''
-  const risks = checkFidelity({ draft: split.prose, polished: applied.text, outlineText: outline })
+  const detected = checkFidelity({ draft: split.prose, polished: applied.text, outlineText: outline })
+  const messages = detected.map(risk => `${risk.kind}:${risk.detail}`)
+  const carried = [...new Set(draftFidelityRisks(src.fields))].filter(message => !messages.includes(message))
+  const risks: FidelityRisk[] = [...detected, ...carried.map(detail => ({ kind: '需审读' as const, detail }))]
   const 角色 = risks.length === 0 ? '待审稿' : '草稿'
 
   const parent = extractVersionFields(src.fields).版本
@@ -130,7 +134,7 @@ function polishDraftLocked(bookRoot: string, key: PolishInput): PolishResult {
       身份: { 卷: key.卷, 章: key.章, 章名: key.章名 },
       角色,
       选定: 角色 === '待审稿',
-      ...(risks.length > 0 ? { 保真风险: risks.map((r) => `${r.kind}:${r.detail}`) } : {}),
+      保真风险: [...carried, ...messages],
     },
     ver,
   )

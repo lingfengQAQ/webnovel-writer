@@ -25,11 +25,13 @@ const SUBMENU_WIDTH = 196
  * The card is DSH's MenuSurface (material and corners); rows, placement and keys stay ours, because the
  * DSH Menu has no icon row and no Left/Right submenu keys.
  */
-export function ContextMenu({ x, y, bounds, sections, header, onClose }: {
+export function ContextMenu({ x, y, bounds, sections, header, notice, onClose }: {
   x: number; y: number; bounds: { width: number; height: number }; sections: MenuSection[]; header: string
+  notice?: { item: string; text: string }
   onClose: (refocus: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const noticeId = React.useId()
   const [layout, setLayout] = useState({ left: x, top: y, ready: false, sub: 'right' as 'right' | 'left' | 'inline' })
   const [open, setOpen] = useState<string | null>(null)
   const [subTop, setSubTop] = useState(0)
@@ -41,7 +43,7 @@ export function ContextMenu({ x, y, bounds, sections, header, onClose }: {
     const top = y + height > bounds.height - 6 ? Math.max(6, Math.min(y, bounds.height - 6) - height) : y
     const sub = bounds.width - left - width >= SUBMENU_WIDTH ? 'right' : left >= SUBMENU_WIDTH ? 'left' : 'inline'
     setLayout({ left, top, ready: true, sub })
-  }, [x, y, bounds.width, bounds.height, open])
+  }, [x, y, bounds.width, bounds.height, open, notice?.text])
   useLayoutEffect(() => { ref.current?.querySelector<HTMLButtonElement>('[role=menuitem]:not(:disabled)')?.focus({ preventScroll: true }) }, [])
 
   const openSub = (id: string | null) => {
@@ -76,7 +78,7 @@ export function ContextMenu({ x, y, bounds, sections, header, onClose }: {
   const button = (item: MenuItem, iconOnly: boolean) => {
     const Glyph = item.icon
     const row = <button key={item.id} type="button" role="menuitem" className={'ed-menu-item' + (item.agent ? ' is-agent' : '') + (iconOnly ? ' is-icon' : '') + (open === item.id ? ' is-open' : '')}
-      disabled={item.disabled} aria-label={item.label} aria-haspopup={item.submenu ? 'menu' : undefined} aria-expanded={item.submenu ? open === item.id : undefined}
+      disabled={item.disabled} aria-label={item.label} aria-describedby={notice?.item === item.id ? noticeId : undefined} aria-haspopup={item.submenu ? 'menu' : undefined} aria-expanded={item.submenu ? open === item.id : undefined}
       aria-pressed={item.checked} data-sub={item.submenu ? item.id : undefined}
       onMouseEnter={() => { if (iconOnly || layout.sub === 'inline') return; if (item.submenu) openSub(item.id); else if (open && !(document.activeElement as HTMLElement | null)?.closest('.ed-submenu')) openSub(null) }}
       onClick={() => activate(item)}>
@@ -99,6 +101,7 @@ export function ContextMenu({ x, y, bounds, sections, header, onClose }: {
         return <div key={section.id} className={'ed-menu-section' + (iconOnly ? ' ed-menu-row' : '')} role="group">
           {section.items.map(item => <React.Fragment key={item.id}>
             {button(item, iconOnly)}
+            {notice?.item === item.id && <div id={noticeId} className="ed-menu-header ed-menu-note">{notice.text}</div>}
             {layout.sub === 'inline' && open === item.id && item.submenu && <div className="ed-submenu is-inline" role="menu">{item.submenu.map(sub => button(sub, false))}</div>}
           </React.Fragment>)}
         </div>

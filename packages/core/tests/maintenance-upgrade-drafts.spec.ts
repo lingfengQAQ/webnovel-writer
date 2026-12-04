@@ -13,6 +13,8 @@ import { previewBookUpgrade } from '../src/maintenance/upgrade-plan'
 import { applyBookUpgrade, previewBookUpgradeResume, resumeBookUpgrade } from '../src/maintenance/upgrade'
 import { inspectBookDocuments } from '../src/maintenance/inspection'
 import { inspectChapterOpening } from '../src/maintenance/opening'
+import { confirmDraftRetention, previewDraftRetention } from '../src/maintenance/draft-retention'
+import { writeFileAtomic } from '../src/repo/atomic'
 import { readUpgradeReceipt, upgradeReceiptPath, upgradeCommitted, serializeUpgradeReceipt, parseUpgradeReceipt } from '../src/maintenance/upgrade-receipt'
 import { createReadonlyBookSnapshot } from '../src/maintenance/snapshot'
 import { assembleMaterials, computeMaterials } from '../src/assembly'
@@ -71,6 +73,38 @@ describe('C7 conservative draft identity mapping', () => {
 })
 
 describe('paused chapter upgrade with local drafts', { timeout: 90000 }, () => {
+  it.each([false, true])('only an unsigned historical draft may migrate under exact C7 approval (signed=%s)', signed => {
+    init(false)
+    const final = paths.定稿章(key.卷, key.章, key.章名)
+    const old = parseDocument(oldText)
+    if (!old.ok) throw new Error(old.detail)
+    put(final, serializeDocument({ 身份: key, 章号: key.章, 状态: '已定稿', 版本: 1, 生成模块: '定稿入档', 来源快照: { 来源草稿: draft } }, old.data.body))
+    put(paths.章摘要(key.卷, key.章, key.章名), '# 章摘要\n\n渡口来信。\n')
+    git('add', '.'); git('commit', '--quiet', '-m', 'ch: historical source')
+    expect(() => writeFileAtomic(root!, draft, oldText)).toThrow(/留档/)
+    if (signed) {
+      put(draft, serializeDocument({ ...old.data.fields, 身份: key }, old.data.body))
+      const retention = previewDraftRetention(root!, key)
+      expect(retention.state, JSON.stringify(retention.issues)).toBe('ready')
+      expect(confirmDraftRetention(root!, { bookId: 'draft-transition', chapter: key, fingerprint: retention.fingerprint! })).toMatchObject({ ok: true })
+      put(draft, oldText)
+    }
+    const before = read(final), head = git('rev-parse', 'HEAD')
+    const preview = previewBookUpgrade(root!)
+    if (signed) {
+      expect(preview.state).toBe('blocked')
+      expect(preview.issues).toContainEqual(expect.objectContaining({ 代码: 'UPGRADE_CHAPTER_SEALED' }))
+      expect(apply('0'.repeat(64))).toMatchObject({ ok: false })
+      expect(git('rev-parse', 'HEAD')).toBe(head)
+      expect(read(draft)).toBe(oldText)
+    } else {
+      expect(preview.state, JSON.stringify(preview.issues)).toBe('ready')
+      expect(apply(preview.fingerprint!)).toMatchObject({ ok: true, state: 'committed' })
+      expect(read(draft)).toBe(oldText.replace('"卷01-渡口来信"', '{ 卷: 1, 章: 5, 章名: "渡口来信" }'))
+    }
+    expect(read(final)).toBe(before)
+  }, 120_000)
+
   it.each([true, false])('upgrades a paused draft, backs it locally and proves one commit (markerMissing=%s)', markerMissing => {
     init(markerMissing)
     const head = git('rev-parse', 'HEAD'), before = read(draft), preview = plan()

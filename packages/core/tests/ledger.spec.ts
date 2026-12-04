@@ -11,6 +11,7 @@ import {
   seedMinDesign,
   writeFileAtomic,
 } from '../src/index'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 
@@ -24,7 +25,7 @@ function mkBook(): string {
   return root
 }
 
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 describe('故事账本查询', () => {
   it('查询五类账本并支持分类/状态筛选', () => {

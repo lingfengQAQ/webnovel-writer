@@ -3,8 +3,10 @@ export * from './repo/paths'
 export * from './repo/frontmatter'
 export * from './repo/draft-length'
 export * from './repo/draft-retention'
+export { createChapterSealLookup, sealedChapterReason } from './repo/chapter-seal'
 export * from './repo/atomic'
-export * from './repo/transaction'
+export { QUARANTINE_DIR, listQuarantined, TransactionConflictError, recoverTransactions, assertWritableTargets,
+  runTransaction, runtimeIgnoreLine, diagnoseBookRuntime, type OperationProvenance, type TransactionOptions } from './repo/transaction'
 export * from './repo/lock'
 export * from './repo/sourceRef'
 export * from './repo/schema'
@@ -62,8 +64,11 @@ export {
   countPendingReviewDrafts,
   countProseText,
   demoteOtherPendingDrafts,
+  draftFidelityRisks,
   findPendingReviewDraft,
   listChapterDrafts,
+  isDraftMarkdownFile,
+  isNumberedDraftPath,
   nextDraftFileName,
   splitCandidateFacts,
   草稿字段序,

@@ -8,6 +8,7 @@ import { computeReview } from '@webnovel/review'
 import { createNovelTools } from '../src/novel-tools'
 import { EditorRequestHub } from '../src/study/editor-requests'
 import { nativeWriteStub } from './fixtures/native-write-stub'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 const OUTLINE_LINES = ['# 章细纲', '', '## 定位段', '', '### 来源窗口项及拆并关系', '探章，单章承接', '', '### 章节功能', '', '- 〔硬〕开场点名主角', '', '### 视角与焦点', '主角视角', '', '### 时空锚定', '城门，清晨', '', '### 起止边界', '抵达到发现', '', '### 故事线与承诺分配', '推进主线', '', '### 信息边界', '只披露所见', '', '### 情绪与节奏目标', '紧张留钩', '', '### 前置条件核对结果', '已核对，无留白', '', '## 细纲段', '', '### 单元 1', '', '- 目标: 开场', '- 人物: 主角', '- 时空: 城门', '- 行动/冲突: 盘问', '- 信息披露: 线索', '- 状态变化: 平静到警觉', '']
 const CONCEPT = { 状态: '已确认', 核心创意: 'x', 题材与目标读者: 'x', 主角核心欲望: 'x', 主要冲突: 'x', 核心看点: 'x', 差异化方向: 'x', 明确不要什么: 'x' }
@@ -16,6 +17,7 @@ describe('工具 output.schema 与真实返回形状一致(dsh 校验器)', () =
   it('全部工具 schema 在 dsh 支持子集内，实际返回值符合 schema', async () => {
     const repoRoot = path.resolve(__dirname, '..', '..', '..')
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-'))
+    try {
     const editorRequests = new EditorRequestHub()
     const tools = createNovelTools({ nativeWrite: nativeWriteStub, workspaceRoot: () => ws, bookRootOfBookId: () => path.join(ws, '探书'), testTools: true, editorRequests })
     const sc = { agent: { id: 'a', session: { append: () => {} } } }
@@ -125,6 +127,8 @@ describe('工具 output.schema 与真实返回形状一致(dsh 校验器)', () =
     const failures: string[] = report!.out
 
     expect(failures, failures.join(String.fromCharCode(10))).toEqual([])
-    fs.rmSync(ws, { recursive: true, force: true, maxRetries: 5 })
+    } finally {
+      removeFixtureSync(ws)
+    }
   }, 30_000) // Full tool lifecycle plus Git/Node subprocesses on Windows CI.
 })

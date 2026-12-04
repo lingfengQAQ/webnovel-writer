@@ -4,6 +4,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { createNovelTools } from '../src/novel-tools'
 import { nativeWriteStub } from './fixtures/native-write-stub'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 /**
  * 真机缺陷回归（20章连写第1章前）：novel_assemble_materials 模式=预览在备料前置
@@ -30,20 +31,23 @@ function lossless(value: unknown): boolean {
 describe('材料预览返回的无损 JSON 边界', () => {
   it('前置未就绪时预览返回 ok:false 且不含 undefined 值', async () => {
     const { ws, bookRoot } = makeBook()
-    const tools = createNovelTools({ nativeWrite: nativeWriteStub, workspaceRoot: () => ws, bookRootOfBookId: () => bookRoot })
-    const tool = tools.find((t) => t.name === 'novel_assemble_materials')!
-    const preview = await tool.execute({ bookId: 'probe-preview', 卷: 1, 章: 1, 章名: '探章', 模式: '预览' }) as Record<string, unknown>
-    expect(preview.ok).toBe(false)
-    expect(String(preview.gaps)).toContain('细纲')
-    expect(preview.材料清单哈希).toBe('')
-    expect(preview.合计字数).toBe(0)
-    expect(preview.补充预览).toEqual([])
-    expect(lossless(preview), JSON.stringify(preview)).toBe(true)
-    for (const value of Object.values(preview)) expect(value).not.toBeUndefined()
-    const saved = await tool.execute({ bookId: 'probe-preview', 卷: 1, 章: 1, 章名: '探章' }) as Record<string, unknown>
-    expect(saved.ok).toBe(false)
-    expect(saved.材料清单哈希).toBe('')
-    expect(lossless(saved), JSON.stringify(saved)).toBe(true)
-    fs.rmSync(ws, { recursive: true, force: true, maxRetries: 5 })
+    try {
+      const tools = createNovelTools({ nativeWrite: nativeWriteStub, workspaceRoot: () => ws, bookRootOfBookId: () => bookRoot })
+      const tool = tools.find((t) => t.name === 'novel_assemble_materials')!
+      const preview = await tool.execute({ bookId: 'probe-preview', 卷: 1, 章: 1, 章名: '探章', 模式: '预览' }) as Record<string, unknown>
+      expect(preview.ok).toBe(false)
+      expect(String(preview.gaps)).toContain('细纲')
+      expect(preview.材料清单哈希).toBe('')
+      expect(preview.合计字数).toBe(0)
+      expect(preview.补充预览).toEqual([])
+      expect(lossless(preview), JSON.stringify(preview)).toBe(true)
+      for (const value of Object.values(preview)) expect(value).not.toBeUndefined()
+      const saved = await tool.execute({ bookId: 'probe-preview', 卷: 1, 章: 1, 章名: '探章' }) as Record<string, unknown>
+      expect(saved.ok).toBe(false)
+      expect(saved.材料清单哈希).toBe('')
+      expect(lossless(saved), JSON.stringify(saved)).toBe(true)
+    } finally {
+      removeFixtureSync(ws)
+    }
   })
 })

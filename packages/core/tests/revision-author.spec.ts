@@ -13,6 +13,7 @@ import { seedMinDesign, serializeDocument, writeCandidate, confirmOutline } from
 import { applyRevision, ingestAuthorRevision, replayLines } from '../src/revise'
 import { parseDocument } from '../src/repo/frontmatter'
 import { removeSync } from '../src/repo/remove'
+import { removeFixtureSync } from './helpers/remove-fixture'
 import { registerDefaultChecks, resetChecks, runReview, recordAuthorFinding, computeReview, ingestFindings } from '@webnovel/review'
 
 const roots: string[] = []
@@ -22,7 +23,7 @@ function mkBook(): string {
   seedMinDesign(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放 */ } } })
 beforeEach(() => { resetChecks(); registerDefaultChecks() })
 
 const key = { 卷: 1, 章: 1, 章名: '开篇任务' } as const
@@ -203,6 +204,24 @@ describe('M1:ingestAuthorRevision 原样落盘', () => {
 })
 
 describe('M1:recordAuthorFinding 作者意见', () => {
+  it('分次追加不同意见不会覆盖，重复同一意见不生成新编号', () => {
+    const root = mkBook()
+    readyBook(root, BASE)
+    runReview(root, key)
+    const first = { 问题说明: '第一条意见', 证据位置: '本章' }
+    const second = { 问题说明: '第二条意见', 证据位置: '本章' }
+    expect(recordAuthorFinding(root, key, first)).toMatchObject({ ok: true })
+    const firstId = '审-01-0001-作者意见-1'
+    expect(applyRevision(root, key, { 发现项编号: firstId, 处置: '作者保留' })).toMatchObject({ ok: true })
+    const appended = ingestFindings(root, key, '作者意见', [second, first], undefined, '追加')
+    const secondId = '审-01-0001-作者意见-2'
+    expect(appended.发现项编号).toEqual([secondId, firstId])
+    expect(appended.record?.问题.filter(item => item.模块名 === '作者意见')).toMatchObject([
+      { ...first, 发现项编号: firstId, 处置状态: '作者保留' }, { ...second, 发现项编号: secondId },
+    ])
+    const replaced = ingestFindings(root, key, '作者意见', [second])
+    expect(replaced.record?.问题.filter(item => item.模块名 === '作者意见').map(item => item.问题说明)).toEqual([second.问题说明])
+  })
   it('无审核记录 → 拒绝,不凭空建记录', () => {
     const root = mkBook()
     readyBook(root, BASE)

@@ -10,6 +10,7 @@ import { entryChapterNo as ledgerEntryChapterNo, queryDueLedger, queryLedger, qu
 import { parseOutline } from '../outline/parse'
 import { extractVersionFields } from '../provenance'
 import { writeBatchAtomic, type FileOp } from '../repo/atomic'
+import { sealedChapterReason } from '../repo/chapter-seal'
 import { parseDocument } from '../repo/frontmatter'
 import { paths } from '../repo/paths'
 import { parseMemoryIndexLinks } from '../repo/memory-index-links'
@@ -589,6 +590,9 @@ export function computeMaterials(bookRoot: string, input: AssembleInput): Comput
 
 /** 组装并落盘材料包：十段与补充清单/附件同批写入，重建保留补充快照。 */
 function assembleMaterialsLocked(bookRoot: string, input: AssembleInput): AssembleResult {
+  const dir = paths.材料包目录(input.卷, input.章名)
+  const sealed = sealedChapterReason(bookRoot, [dir])
+  if (sealed) return { ok: false, 状态: '有冲突', dir, gaps: [sealed] }
   const c = computeMaterials(bookRoot, input)
   if (c.文件 === undefined) return { ok: false, 状态: c.状态, dir: c.dir, gaps: c.gaps }
   if ((input.补充操作?.length ?? 0) > 0 && input.材料清单哈希 !== c.已有清单哈希) {

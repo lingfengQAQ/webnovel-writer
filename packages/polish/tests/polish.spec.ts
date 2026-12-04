@@ -9,12 +9,14 @@ import {
   deriveChapterFacts,
   listChapterDrafts,
   parseDocument,
+  serializeDocument,
   scanChapter,
   seedMinDesign,
   writeCandidate,
 } from '@webnovel/core'
 import { writeDraft } from '@webnovel/drafting'
 import { polishDraft } from '../src/index'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 const roots: string[] = []
 function mkBook(): string {
@@ -23,7 +25,7 @@ function mkBook(): string {
   seedMinDesign(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 const key = { 卷: 1, 章: 1, 章名: '开篇任务' } as const
 const refs = ['作品契约/契约.md@1', '世界书/人物档案/主角.md@1'] as const
@@ -115,7 +117,22 @@ describe('去AI痕迹润色', () => {
     expect(r.角色).not.toBe('待审稿')
     const doc = parseDocument(fs.readFileSync(path.join(root, r.relPath), 'utf-8'))
     expect(doc.ok && doc.data.fields['角色']).not.toBe('待审稿')
+    expect(doc.ok && doc.data.fields['保真风险']).toContainEqual(expect.stringContaining('硬约束缺失'))
     expect(deriveChapterFacts(scanChapter(root, key)).建议.环节).toBe('润色')
+  })
+
+  it('上一轮未裁决的风险即使本次没有再检出也不自动消除', () => {
+    const root = mkBook()
+    readyDraft(root, `${HARD}。雨停了。`)
+    const source = listChapterDrafts(root, key)[0]!
+    const original = parseDocument(source.text)
+    if (!original.ok) throw new Error(original.detail)
+    fs.writeFileSync(path.join(root, source.relPath), serializeDocument({ ...original.data.fields, 保真风险: ['地点发生变化'] }, original.data.body))
+    const result = polishDraft(root, key)
+    expect(result).toMatchObject({ ok: true, 角色: '草稿', risks: [{ kind: '需审读', detail: '地点发生变化' }] })
+    expect(parseDocument(fs.readFileSync(path.join(root, result.relPath), 'utf8'))).toMatchObject({
+      ok: true, data: { fields: { 选定: false, 保真风险: ['地点发生变化'] } },
+    })
   })
 
   it('clean polish → 角色 待审稿, derive 审核', () => {    const root = mkBook()

@@ -4,6 +4,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { assembleMaterials, paths, readManifest, serializeDocument, writeFileAtomic } from '../src/index'
 import { makeFixtureBook } from './helpers/fixture-book'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkDir(prefix: string): string {
@@ -11,7 +12,7 @@ function mkDir(prefix: string): string {
   roots.push(dir)
   return dir
 }
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 const KEY51 = { 卷: 2, 章: 51, 章名: '章51' } as const
 
@@ -26,7 +27,7 @@ function sectionText(root: string, 章名: string, name: string): string {
 describe('材料包切片与规模不变量', () => {
   it('200 章书:时间线段只含最近 20 条＋命中项;活跃账本项一行制;清单每段有字数(A5)', () => {
     const root = mkDir('webnovel-scale200-')
-    makeFixtureBook(root, 200)
+    makeFixtureBook(root, 200, { 在写章: [51] })
     const r = assembleMaterials(root, KEY51)
     expect(r.ok).toBe(true)
 
@@ -51,7 +52,7 @@ describe('材料包切片与规模不变量', () => {
 
   it('第 51 章衔接段含第 50 章末尾与 48-50 章摘要;第 1 章标无上一章定稿(A6)', () => {
     const root = mkDir('webnovel-scale-link-')
-    makeFixtureBook(root, 200)
+    makeFixtureBook(root, 200, { 在写章: [1, 51] })
     const r = assembleMaterials(root, KEY51)
     expect(r.ok).toBe(true)
     const link = sectionText(root, KEY51.章名, '近期正文衔接')
@@ -73,12 +74,12 @@ describe('材料包切片与规模不变量', () => {
 
   it('2 章书与 200 章书材料包合计字数比值 ≤ 1.5(A7)', () => {
     const small = mkDir('webnovel-scale2-')
-    makeFixtureBook(small, 2)
+    makeFixtureBook(small, 2, { 在写章: [2] })
     expect(assembleMaterials(small, { 卷: 1, 章: 2, 章名: '章2' }).ok).toBe(true)
     const smallTotal = readManifest(small, { 卷: 1, 章名: '章2' })!.合计字数
 
     const big = mkDir('webnovel-scale200b-')
-    makeFixtureBook(big, 200)
+    makeFixtureBook(big, 200, { 在写章: [51] })
     expect(assembleMaterials(big, KEY51).ok).toBe(true)
     const bigTotal = readManifest(big, { 卷: KEY51.卷, 章名: KEY51.章名 })!.合计字数
 
@@ -87,7 +88,7 @@ describe('材料包切片与规模不变量', () => {
 
   it('超原段上限的段不再截断:正文逐字保留、完整性非截断、清单无原始字数', () => {
     const root = mkDir('webnovel-scale-cap-')
-    makeFixtureBook(root, 1)
+    makeFixtureBook(root, 1, { 在写章: [1] })
     const 基调正文 = '基调要求：句子短促，画面先行，不解释情绪。'.repeat(200)
     const 巨型契约 = serializeDocument({ 状态: '已确认' }, [
       '# 契约', '', '## 叙事方式与文风基调', '', 基调正文, '',

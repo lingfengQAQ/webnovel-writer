@@ -63,15 +63,16 @@ describe('编辑器会话与保存竞态', () => {
     expect(store.get('one').buffers[key]?.text).toBe('继续输入的修改')
     expect(store.get('one').buffers[key]?.document.body).toBe('提交的修改\n')
   })
-  it('不确定的失败保留原编号重试，再保留其后的编辑', async () => {
+  it.each([false, true])('不确定的失败保留原编号和送审意图重试，再保留其后的编辑（送审=%s）', async submitForReview => {
     const store = createEditorStore()
     request.mockResolvedValueOnce(doc()).mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce(result({ ...doc(), body: '第一次修改\n', hash: 'new' }))
     await store.open('one', doc().ref)
     const key = fileKey(doc().ref)
     store.updateBuffer('one', key, { text: '第一次修改' })
-    await store.save('one', key)
+    await store.save('one', key, [], submitForReview)
     const attempt = store.get('one').buffers[key]?.attempt
     expect(attempt).toBeDefined()
+    expect(attempt?.submitForReview).toBe(submitForReview || undefined)
     store.updateBuffer('one', key, { text: '随后修改' })
     await store.save('one', key)
     expect(request.mock.calls[2]?.[2]).toEqual(attempt)

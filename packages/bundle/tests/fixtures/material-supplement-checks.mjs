@@ -9,7 +9,7 @@ export async function checkMaterialSupplements({ root, workspace, main, execute,
   await check('补充原文预览保存、恢复审读与源变化失效', async () => {
     const book = path.join(workspace, '补料验收书')
     const key = { 卷: 1, 章: 3, 章名: '章3' }
-    core.makeFixtureBook(book, 3)
+    core.makeFixtureBook(book, 3, { 在写章: [key.章] })
     const put = (target, text) => { fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, text) }
     const contract = path.join(book, '作品契约/契约.md')
     fs.writeFileSync(contract, fs.readFileSync(contract, 'utf8').replace('---', '---\n书id: supplement-book'))

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import { createNovelTools, type ToolExecContext } from '../src/novel-tools'
-import { APPROVE_LABEL, REJECT_LABEL, archiveRetcon, paths, parseDocument, serializeDocument, writeBookMemory, type AskFn } from '../../core/src/index'
+import { APPROVE_LABEL, REJECT_LABEL, archiveRetcon, confirmDraftRetention, countProseText, inspectChapterOpening, paths, parseDocument, previewDraftRetention, serializeDocument, writeBookMemory, writeFileAtomic, type AskFn } from '../../core/src/index'
 import { contentHash, type ArchiveReceipt } from '../../core/src/commit/receipt'
 import { removeSync } from '../../core/src/repo/remove'
 
@@ -104,11 +104,17 @@ function copySeed(source: string, target: string): void {
     else throw new Error('Receipt seed must contain only regular files and directories')
   }
 }
-async function fixture(candidate: boolean | 'all' = false, name = key.章名) {
+async function fixture(candidate: boolean | 'all' = false, name = key.章名, retained?: { recovery: boolean }) {
   const ws = fs.mkdtempSync(path.join(scratch, 'case-'))
   const root = path.join(ws, '复查书')
   copySeed(seedRoot, root)
-  put(root, paths.定稿章(1, 1, name), serializeDocument({ 角色: '定稿', 版本: 1, ...key, 章名: name }, '原正文。'))
+  const draft = `${paths.草稿目录(1, name)}/稿1.md`
+  if (retained) put(root, draft, serializeDocument({ 身份: key, 角色: '待审稿', 选定: true, 版本: 1 }, '原正文。'))
+  put(root, paths.定稿章(1, 1, name), serializeDocument(retained ? {
+    身份: key, 版本: 1, 章号: 1, 状态: '已定稿', 生成模块: '定稿入档',
+    来源快照: { 来源草稿: draft, 来源细纲: '原细纲' }, 字数统计: { 字符数: 4, 汉字数: 3 },
+    ...(retained.recovery ? { 恢复信息: { 来源草稿: draft } } : {}),
+  } : { 角色: '定稿', 版本: 1, ...key, 章名: name }, '原正文。'))
   put(root, paths.章摘要(1, 1, name), '# 章摘要\n原摘要。\n')
   put(root, world, serializeDocument({ 名称: '铜铃', 性质: '事实', 版本: 1 }, '原事实。'))
   if (candidate === 'all') {
@@ -137,6 +143,34 @@ async function failFirst(root: string, args: Record<string, unknown>): Promise<v
 }
 
 describe('F06: 吃书补偿完整工具链收据', () => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])('已补签定稿保留来源并重算统计，恢复字段=%s、提案=%s', async (recovery, proposal) => {
+    const { root, args } = await fixture(false, key.章名, { recovery })
+    const retention = previewDraftRetention(root, key)
+    expect(retention.state, JSON.stringify(retention.issues)).toBe('ready')
+    expect(confirmDraftRetention(root, { bookId: seedBookId, chapter: key, fingerprint: retention.fingerprint! }).ok).toBe(true)
+    const corrected = '摆渡人终于带回了铜铃。'
+    const request = { ...args, 更正后正文: corrected, ...(proposal ? { 提案编号: '0007' } : {}) }
+    expect(await apply(root, request)).toMatchObject({ ok: true })
+    const doc = parseDocument(fs.readFileSync(path.join(root, chapter), 'utf8'))
+    if (!doc.ok) throw new Error(doc.detail)
+    const source = `${paths.草稿目录(1, key.章名)}/稿1.md`
+    const { 汉字数, 字符数 } = countProseText(corrected)
+    expect(doc.data.fields).toMatchObject({
+      来源快照: { 来源草稿: source, 来源细纲: '原细纲', ...(proposal ? { 补偿: '0007' } : {}) },
+      字数统计: { 汉字数, 字符数 }, ...(recovery ? { 恢复信息: { 来源草稿: source } } : {}),
+    })
+    expect(doc.data.fields).not.toHaveProperty('选定')
+    expect(previewDraftRetention(root, key)).toMatchObject({ ok: true, state: 'unchanged' })
+    const opening = inspectChapterOpening(root)
+    expect(opening.状态, JSON.stringify(opening.问题)).toBe('边界已核对')
+    const head = git(root, 'rev-parse', 'HEAD')
+    expect(await apply(root, request)).toMatchObject({ ok: true })
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head)
+    if (!recovery && !proposal) {
+      fs.unlinkSync(path.join(root, chapter))
+      expect(() => writeFileAtomic(root, source, '不能复用旧章来源稿')).toThrow(/留档/)
+    }
+  }, 120_000)
   it('正式事件保留提案和受影响工件，提交失败后重放不重写元数据', async () => {
     const { root, args } = await fixture()
     args['提案编号'] = '0007'

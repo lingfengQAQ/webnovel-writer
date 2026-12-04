@@ -824,6 +824,11 @@
     "strong": 0,
     "format": 0
   },
+  "packages/core/src/repo/chapter-seal.ts": {
+    "ratio": 1,
+    "strong": 0,
+    "format": 0
+  },
   "packages/core/src/repo/document-fields.ts": {
     "ratio": 1,
     "strong": 0,

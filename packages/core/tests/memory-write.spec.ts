@@ -4,10 +4,11 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { writeAuthorMemory, writeBookMemory, parseDocument, serializeDocument, readAuthorMemoryCatalog } from '../src/index'
 import * as rename from '../src/repo/rename'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 const root = () => { const value = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-write-')); roots.push(value); return value }
-afterAll(() => { for (const dir of roots) fs.rmSync(dir, { recursive: true, force: true }) })
+afterAll(() => { for (const dir of roots) removeFixtureSync(dir) })
 const input = { 名称: '限知边界', 类: '决策' as const, 描述: '保持限知视角', 来源: '对谈', 正文: '只描写主角知道的事。', 裁决记录: '确认' }
 
 describe('保守记忆写入', () => {

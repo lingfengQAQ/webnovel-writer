@@ -133,7 +133,13 @@ function annotateBlocks(state) {
 }
 
 export function createMarkdown(root) {
-  const MarkdownIt = createRequire(path.join(root, 'packages/bundle/package.json'))('markdown-it')
+  let MarkdownIt
+  try {
+    MarkdownIt = createRequire(path.join(root, 'packages/bundle/package.json'))('markdown-it')
+  } catch (error) {
+    if (error?.code !== 'MODULE_NOT_FOUND' || path.resolve(root) === defaultRoot) throw error
+    MarkdownIt = createRequire(path.join(defaultRoot, 'packages/bundle/package.json'))('markdown-it')
+  }
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false })
   const token = (tokens, idx, options, env, self) => self.renderToken(tokens, idx, options)
   md.core.ruler.after('inline', 'scriptor_blocks', annotateBlocks)
@@ -328,7 +334,6 @@ const glyph = body => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidd
 const infoIcons = {
   windows: glyph('<path d="M3 5.5 11 4.4v7H3zm10-1.4L21 3v8.4h-8zM3 13.4h8v7L3 19.3zm10 0h8V22l-8-1.2z"/>'),
   linux: glyph('<path d="M8 8c0-4 1.5-6 4-6s4 2 4 6c0 2 3 5 3 8 0 3-3 5-7 5s-7-2-7-5c0-3 3-6 3-8z"/><path d="m10 8 2 2 2-2M9 6h.01M15 6h.01M5 18l-2 3h5m11-3 2 3h-5"/>'),
-  mac: glyph('<path d="M16 8V5a2 2 0 1 1 2 2H6a2 2 0 1 1 2-2v14a2 2 0 1 1-2-2h12a2 2 0 1 1-2 2V8"/>'),
   local: glyph('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
   api: glyph('<circle cx="8" cy="9" r="4"/><path d="m11 12 8 8 2-2-2-2 1-1-2-2-1 1"/>'),
   license: glyph('<path d="M12 3v18M7 21h10M4 7h16M6 7l-3 7h6zm12 0-3 7h6z"/>'),
@@ -507,7 +512,7 @@ function renderHome(ctx, groups, guides) {
         <a class="button" href="docs/beginner.html">新手教程</a>
         <a class="button ghost" href="${esc(ctx.tree)}" target="_blank" rel="noopener noreferrer">${icon.github}<span>GitHub</span></a>
       </div>
-      <div class="product-meta" aria-label="产品信息">${infoLink('docs/install.html#平台与测试范围', 'Windows：完整测试与安装验证', infoIcons.windows)}${infoLink('docs/install.html#平台与测试范围', 'Linux：构建与测试为必需检查', infoIcons.linux)}${infoLink('docs/install.html#平台与测试范围', 'macOS：自动构建与测试为观察项', infoIcons.mac)}<span class="meta-divider" aria-hidden="true"></span>${infoLink('docs/privacy.html', '作品保存在本地', infoIcons.local)}${infoLink('docs/configuration.html', '自备模型 API', infoIcons.api)}${infoLink(`${ctx.repo}/blob/${ctx.branch}/LICENSE`, 'GPL-3.0-only 开源许可证', infoIcons.license)}</div>
+      <div class="product-meta" aria-label="产品信息">${infoLink('docs/install.html#平台与测试范围', 'Windows：完整测试与安装验证', infoIcons.windows)}${infoLink('docs/install.html#平台与测试范围', 'Linux：构建与测试为必需检查', infoIcons.linux)}<span class="meta-divider" aria-hidden="true"></span>${infoLink('docs/privacy.html', '作品保存在本地', infoIcons.local)}${infoLink('docs/configuration.html', '自备模型 API', infoIcons.api)}${infoLink(`${ctx.repo}/blob/${ctx.branch}/LICENSE`, 'GPL-3.0-only 开源许可证', infoIcons.license)}</div>
     </div>
     <div class="editor-mock" aria-hidden="true">
       <div class="editor-mock-bar"><i></i><i></i><i></i><span>河埠旧事 · 退潮以前</span></div>
@@ -525,11 +530,11 @@ function renderHome(ctx, groups, guides) {
   <div class="section-inner">
     <h2 id="update-title">${esc(ctx.version)} 更新</h2>
     <div class="feature-grid feature-main">
-      <article class="feature"><h3>定稿补偿兼容</h3><p>开仓与检查识别回溯补偿目录及摘要标记。</p></article>
-      <article class="feature"><h3>记忆索引诊断</h3><p>定位旧索引未编码行，指引整仓升级迁移。</p></article>
-      <article class="feature"><h3>DSH rc.5 兼容</h3><p>同步适配 0.2.2-rc.5，保留 rc.1 兼容。</p></article>
+      <article class="feature"><h3>定稿与送审防护</h3><p>定稿章严格封存，旧备选稿送审前先验版本并显式确认。</p></article>
+      <article class="feature"><h3>补偿溯源与追加</h3><p>吃书补偿保全来源草稿与字数，作者意见支持保留追加。</p></article>
+      <article class="feature"><h3>运行与校验对齐</h3><p>Node 要求对齐桌面端 24.21.0，精简 CI 并继续适配 DSH rc.5。</p></article>
     </div>
-    <p>存在回溯补偿或旧格式记忆索引的书仓，先备份并预览整仓升级；旧版本待定稿包须重新准备并核对。检索和桌宠仅同步兼容版本。</p>
+    <p>旧版本待定稿包须重新准备并核对，历史书仓先备份并预览整仓升级。检索和桌宠仅同步兼容版本。</p>
     <p class="home-links"><a href="docs/upgrade-backup.html">升级与草稿留档 →</a><a href="${esc(ctx.release)}">完整更新与下载 →</a></p>
   </div>
 </section>

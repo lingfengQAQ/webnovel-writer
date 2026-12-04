@@ -9,6 +9,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { canonicalizePath, isInsidePath, resolveInsideBook, stripDevicePrefix } from '../src/index'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkDir(prefix: string): string {
@@ -18,7 +19,7 @@ function mkDir(prefix: string): string {
 }
 afterAll(() => {
   for (const r of roots) {
-    try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟 */ }
+    try { removeFixtureSync(r) } catch { /* Windows 句柄延迟 */ }
   }
 })
 

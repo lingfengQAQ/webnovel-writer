@@ -1,6 +1,6 @@
 # 从公开源码开发
 
-使用公开 v8 分支，推荐 Node 24.15.0、pnpm 11.27.1（源码构建与宿主插件管理统一为该版本）。无需私人任务文件或原书。
+使用公开 v8 分支，推荐 Node 24.21.0、pnpm 11.27.1（源码构建与宿主插件管理统一为该版本，与 DSH 桌面端运行时一致）。无需私人任务文件或原书。
 
 ```text
 git clone --branch v8 --single-branch https://github.com/lingfengQAQ/webnovel-writer.git

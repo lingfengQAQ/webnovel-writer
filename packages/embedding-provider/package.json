@@ -1,6 +1,6 @@
 {
   "name": "@linfengqaqtat/dsh-scriptor-retrieval",
-  "version": "8.4.2",
+  "version": "8.4.3",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -32,7 +32,7 @@
     "test": "vitest --root ../.. run packages/embedding-provider/tests"
   },
   "engines": {
-    "node": ">=24.9.0",
+    "node": ">=24.21.0",
     "dsh": ">=0.2.2-rc.1 <0.3.0-0"
   },
   "dependencies": {

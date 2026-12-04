@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { createBook, generateBookId } from '../src/book/create'
 import { deriveDesign, scanDesign } from '../src/derive/design'
 import type { Concept } from '../src/inspire/concept'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkRoot(): string {
@@ -13,7 +14,7 @@ function mkRoot(): string {
   roots.push(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 function git(cwd: string, args: readonly string[]): ReturnType<typeof spawnSync> {
   return spawnSync('git', args, { cwd, encoding: 'utf-8', windowsHide: true })

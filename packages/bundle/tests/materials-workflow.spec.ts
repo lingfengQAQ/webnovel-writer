@@ -19,7 +19,7 @@ afterEach(() => { vi.restoreAllMocks(); roots.splice(0).forEach(root => removeSy
 function fixture() {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'materials-workflow-')); roots.push(workspace)
   const root = path.join(workspace, 'book')
-  makeFixtureBook(root, 2)
+  makeFixtureBook(root, 2, { 在写章: [key.章] })
   fs.writeFileSync(path.join(root, paths.卷纲(1)), '# 卷纲\n## 叙事结构\n起势涵盖数章，完成城门交接。【宏观原文】\n')
   const tools = createNovelTools({ nativeWrite: nativeWriteStub, workspaceRoot: () => workspace, bookRootOfBookId: () => root })
   const call = async (name: string, args: Record<string, unknown> = {}) =>

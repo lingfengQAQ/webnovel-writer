@@ -154,6 +154,7 @@ const withTurn = async (agent, action) => {
   finally { agent.session.append('turn/end', { turn: number, reason: { kind: 'completed' } }) }
 }
 const retconArgs = { bookId: 'loader-book', 卷: 1, 章: 1, 章名: '开篇', 更正后正文: '取消后不得出现的正文。', 摘要: 'Loader cancellation probe' }
+const pendingChapter = { 卷: 1, 章: 2, 章名: '待审续章' }
 
 try {
   if (process.argv[4] === 'save-loop') {
@@ -263,14 +264,14 @@ try {
   })
   await check('作者裁决与本次调用绑定', async () => {
     const core = await import(pathToFileURL(path.join(root, 'native-write-core.mjs')).href)
-    core.settlementPack(book, 'loader-book', { 卷: 1, 章: 1, 章名: '开篇' })
+    core.settlementPack(book, 'loader-book', pendingChapter)
     let seen
     const off = ctx.on('user-questions/request', async request => {
       seen = request
       return { answers: request.questions.map(question => ({ id: question.id, selected: ['退回'] })) }
     })
     try {
-      const result = await execute(main, 'novel_settle_chapter', { bookId: 'loader-book', 卷: 1, 章: 1, 章名: '开篇', summary: '测试' })
+      const result = await execute(main, 'novel_settle_chapter', { bookId: 'loader-book', ...pendingChapter, summary: '测试' })
       assert.match(JSON.stringify(result), /未获作者批准/)
       assert.equal(seen.agent, main)
       assert.ok(seen.signal instanceof AbortSignal)
@@ -492,7 +493,7 @@ try {
   await check('裁决服务失败不写真源', async () => {
     for (const [name, args] of [
       ['novel_apply_retcon', retconArgs],
-      ['novel_settle_chapter', { bookId: 'loader-book', 卷: 1, 章: 1, 章名: '开篇', summary: 'no provider' }],
+      ['novel_settle_chapter', { bookId: 'loader-book', ...pendingChapter, summary: 'no provider' }],
     ]) {
       const before = fs.readFileSync(chapter, 'utf8')
       const result = await execute(main, name, args)
@@ -671,7 +672,7 @@ try {
     }
     const script = [
       callResponse('native-select', 'novel_select_book', { bookId: 'loader-book' }),
-      callResponse('native-settle', 'novel_settle_chapter', { bookId: 'loader-book', 卷: 1, 章: 1, 章名: '开篇', summary: '原生上下文恢复测试' }),
+      callResponse('native-settle', 'novel_settle_chapter', { bookId: 'loader-book', ...pendingChapter, summary: '原生上下文恢复测试' }),
       textResponse('已读取近况；作者退回定稿，等待继续。'),
       textResponse('收到继续，沿用前文处理。'),
     ]

@@ -296,15 +296,32 @@ test('site build refuses to read or emit private paths', () => {
 })
 
 test('site build fails on broken guide links', () => {
-  withTempDir(out => {
-    const bad = path.join(root, 'docs/user/__pages_broken_link_probe.md')
-    fs.writeFileSync(bad, '# 临时探针\n\n[缺失](missing-target.md)\n', 'utf8')
-    try {
-      assert.throws(() => buildSite({ root, out }), /Broken link/)
-    } finally {
-      fs.unlinkSync(bad)
-      buildSite({ root, out })
+  withTempDir(dir => {
+    const repo = path.join(dir, 'repo'), out = path.join(dir, 'out')
+    fs.mkdirSync(path.join(repo, 'packages/bundle'), { recursive: true })
+    for (const file of ['package.json', 'packages/bundle/package.json', 'dsh-baseline.json']) {
+      fs.copyFileSync(path.join(root, file), path.join(repo, file))
     }
+    fs.cpSync(path.join(root, 'docs/user'), path.join(repo, 'docs/user'), { recursive: true })
+    for (const guide of fs.readdirSync(path.join(root, 'docs/user')).filter(name => name.endsWith('.md'))) {
+      const text = fs.readFileSync(path.join(root, 'docs/user', guide), 'utf8')
+      for (const match of text.matchAll(/\]\(([^)#]+)/g)) {
+        const raw = match[1]
+        if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue
+        const target = path.posix.normalize(path.posix.join('docs/user', decodeURIComponent(raw)))
+        if (target.startsWith('docs/user/') || target.startsWith('../') || target === '..') continue
+        const src = path.join(root, ...target.split('/')), dest = path.join(repo, ...target.split('/'))
+        if (fs.existsSync(src) && !fs.existsSync(dest)) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true })
+          fs.cpSync(src, dest, { recursive: true })
+        }
+      }
+    }
+    const bad = path.join(repo, 'docs/user/__pages_broken_link_probe.md')
+    fs.writeFileSync(bad, '# 临时探针\n\n[缺失](missing-target.md)\n', 'utf8')
+    assert.throws(() => buildSite({ root: repo, out }), /Broken link/)
+    fs.unlinkSync(bad)
+    buildSite({ root: repo, out })
   })
 })
 
@@ -312,6 +329,7 @@ test('pages workflow only deploys pushes and keeps minimal permissions', () => {
   const workflow = path.join(root, '.github/workflows/v8-pages.yml')
   const text = fs.readFileSync(workflow, 'utf8')
   assert.match(text, /branches: \[v8\]/)
+  assert.doesNotMatch(text, /^\s*pull_request:/m, 'pages workflow must only run on pushes to v8')
   assert.match(text, /if: github\.event_name == 'push'/)
   assert.match(text, /pages: write/)
   assert.match(text, /id-token: write/)

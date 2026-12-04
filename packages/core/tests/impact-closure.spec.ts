@@ -5,9 +5,10 @@ import * as path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { analyzeImpact, buildRefGraph, normalizeNodeKey, paths, serializeDocument, writeFileAtomic, zoneOf } from '../src/index'
 import type { RefGraph } from '../src/index'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 function mkRoot(prefix = 'webnovel-impact-'): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix))

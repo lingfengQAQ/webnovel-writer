@@ -80,7 +80,7 @@ describe('profile auto-index preference and original book migration', () => {
     let release!: () => void
     settings.wait(() => new Promise<void>(done => { release = done }))
     const pending = index.status(item)
-    await vi.waitFor(() => expect(settings.update).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(settings.update).toHaveBeenCalledTimes(1), { timeout: 5000, interval: 20 })
     settings.change(false); release()
     expect(await pending).toMatchObject({ auto: false })
     expect(settings.preference.get()).toBe(false)

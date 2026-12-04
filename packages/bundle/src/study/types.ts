@@ -43,6 +43,7 @@ export interface StudyDocument {
   readonly owner: string
   readonly name: string
   readonly absolutePath: string
+  readonly reviewRisks?: readonly string[]
   readonly body: string
   /** Original normalized prefix hidden from the editable body, for source verification. */
   readonly prefix?: string
@@ -54,6 +55,7 @@ export interface StudyDocument {
 
 export interface StudySave {
   readonly operationId: string
+  readonly pendingDraftPath?: string | null
   readonly document: StudyDocument
   readonly changed: boolean
   readonly previousPath: string
@@ -64,6 +66,8 @@ export interface StudySave {
   readonly notificationError?: string
   readonly route: string
 }
+
+export type DraftReviewStatus = { readonly eligible: true } | { readonly eligible: false; readonly reason: string }
 
 export interface ChapterView {
   readonly bookId: string

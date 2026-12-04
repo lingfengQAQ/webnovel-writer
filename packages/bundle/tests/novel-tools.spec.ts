@@ -7,6 +7,7 @@ import { createNovelTools, NOVEL_TEST_TOOL_NAMES, NOVEL_TOOL_NAMES } from '../sr
 import { EDITOR_CANCELLED_REASON, EDITOR_DUPLICATE_REASON, EDITOR_UNKNOWN_REASON, EditorRequestHub, type EditorIntent, type EditorRequestSnapshot } from '../src/study/editor-requests'
 import { createBook, parseDocument, parseWorldbookHistory, scanDesign, serializeDocument, writeContract, 契约六部 } from '@webnovel/core'
 import { nativeWriteStub } from './fixtures/native-write-stub'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 const roots: string[] = []
 function mkRoot(): string {
@@ -14,7 +15,7 @@ function mkRoot(): string {
   roots.push(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 describe('主 Agent 专用 Tools (方案 A)', () => {
   it('契约篇幅非法时不调用原生写入，合法子项随原契约工具保存', async () => {

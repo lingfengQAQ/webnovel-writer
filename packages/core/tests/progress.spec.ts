@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import * as os from 'node:os'
 import { activeChapterLine, listConfirmedEmpty, parseVolumeAllocations, renderBookProgress, scanDesign, scanDesignDetail, selectCurrentVolume, seedMinDesign, writePending, serializeDocument } from '../src/index'
 import type { LastCommitResult } from '../src/commit/history'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkBook(seed = false): string {
@@ -12,7 +13,7 @@ function mkBook(seed = false): string {
   if (seed) seedMinDesign(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放 */ } } })
 
 describe('scanDesignDetail(现算明细)', () => {
   it('seed 后:契约六部全量、骨架九部、世界书计数、窗口余量', () => {

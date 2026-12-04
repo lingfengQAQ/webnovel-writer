@@ -1,12 +1,20 @@
-import { describe, expect, it } from 'vitest'
-import { apply, registerWorkspaceRoot } from '../src/index'
+import { afterAll, describe, expect, it } from 'vitest'
+import { apply, registerWorkspaceRoot, resetWorkspaceRoot } from '../src/index'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
+
+const roots: string[] = []
+afterAll(() => {
+  resetWorkspaceRoot()
+  for (const r of roots) removeFixtureSync(r)
+})
 
 /** 宿主注入 askFn 的接线：裁决通道须由 ctx.userQuestions 供给，而非模型自证。 */
 function makeWorkspace(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-ask-wire-'))
+  roots.push(dir)
   const book = path.join(dir, '星辰')
   fs.mkdirSync(path.join(book, '作品契约'), { recursive: true })
   fs.writeFileSync(path.join(book, '作品契约', '契约.md'), '---\n书id: xingchen-001\n---\n正文\n', 'utf8')
@@ -21,7 +29,7 @@ function applyWith(services: Record<string, unknown>): Registered[] {
   // dsh 运行时对齐批：注册落点＝agent 的 scope 层（经 agentCtx.get('tools')）。
   // 桩 agent 的 ctx 与宿主共享同一 tools 记录器，模拟服务经 scope 链可达。
   const recorder = { register: (t: Registered) => { registered.push(t); return () => {} } }
-  const agent = { id: 'a-1', ctx: { get: (n: string) => (n === 'tools' ? recorder : n === 'agentPresets' ? { serviceFor: () => ({ mode: 'writing' }) } : undefined) } }
+  const agent = { id: 'a-1', ctx: { get: (n: string) => (n === 'tools' ? recorder : n === 'agentPresets' ? { serviceFor: (_agent: unknown, key: string) => (key === 'webnovelWriting' ? { mode: 'writing' } : undefined) } : undefined) } }
   const scope = {
     logger: { info: () => {}, warn: () => {} },
     get: (n: string) => services[n],

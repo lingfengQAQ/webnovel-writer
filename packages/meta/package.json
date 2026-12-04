@@ -1,6 +1,6 @@
 {
   "name": "@linfengqaqtat/dsh-scriptor-full",
-  "version": "8.4.2",
+  "version": "8.4.3",
   "description": "网文写作工作台完整版（含可选嵌入提供方）",
   "keywords": [
     "dsh-plugin",
@@ -48,6 +48,6 @@
   },
   "engines": {
     "dsh": ">=0.2.2-rc.1 <0.3.0-0",
-    "node": ">=24.9.0"
+    "node": ">=24.21.0"
   }
 }

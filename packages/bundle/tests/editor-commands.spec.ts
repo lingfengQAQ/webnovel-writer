@@ -123,6 +123,12 @@ describe('nextSaveToast', () => {
     expect(first.text).toBe('文件已保存 · 版本已提交 · 已交给主控，处理结果见对话')
   })
 
+  it('备选稿区分仍使用的稿号和没有待审稿', () => {
+    const alternate = saved({ draftBadge: '备选稿' })
+    expect(nextSaveToast({ ...alternate, pendingDraftPath: '草稿区/草稿/卷01-开篇/稿3.md' }, new Map()).text).toContain('待审仍使用 稿3.md')
+    expect(nextSaveToast({ ...alternate, pendingDraftPath: null }, new Map()).text).toContain('当前没有待审稿')
+  })
+
   it('新稿重新挂载时仍提示已生成新稿', () => {
     const draft = saved({ previousPath: '草稿区/稿1.md', path: '草稿区/稿2.md' })
     const first = nextSaveToast(draft, new Map())
