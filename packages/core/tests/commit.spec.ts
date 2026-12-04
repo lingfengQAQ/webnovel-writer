@@ -9,6 +9,7 @@ import { checkCommitRelPath } from '../src/commit/paths'
 import { archiveChapter, archiveRetcon } from '../src/commit/archive'
 import { commitConfirmed } from '../src/commit/design'
 import { lastCommitOf } from '../src/commit/history'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkDir(prefix: string): string {
@@ -16,7 +17,7 @@ function mkDir(prefix: string): string {
   roots.push(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 function git(cwd: string, args: readonly string[]): ReturnType<typeof spawnSync> {
   return spawnSync('git', args, { cwd, encoding: 'utf-8', windowsHide: true })
@@ -280,7 +281,7 @@ describe('设计侧确认提交(commitConfirmed,拍板 1/2/7)', () => {
     const blocked = commitConfirmed({ bookRoot: root, paths: ['作品契约/契约.md'], prefix: 'design', summary: '确认契约' })
     expect(blocked.ok).toBe(false)
     if (!blocked.ok) expect(blocked.reason).toMatch(/锁定|B6/)
-    fs.rmSync(path.join(root, '.git', 'index.lock'))
+    removeFixtureSync(path.join(root, '.git', 'index.lock'))
     const replay = commitConfirmed({ bookRoot: root, paths: ['作品契约/契约.md'], prefix: 'design', summary: '确认契约' })
     expect(replay.ok).toBe(true)
     expect(fs.readFileSync(path.join(root, '作品契约/契约.md'), 'utf-8')).toBe('# 契约\n')

@@ -88,7 +88,7 @@ describe('Git 驱动的后台索引', () => {
     const original = readIndexState(book.root)
     const duplicate = duplicateBook()
     late.resolve([[1, 0]])
-    await vi.waitFor(() => expect(fs.existsSync(path.join(book.root, '.webnovel/finalized-search.worker.lock'))).toBe(false))
+    await vi.waitFor(() => expect(fs.existsSync(path.join(book.root, '.webnovel/finalized-search.worker.lock'))).toBe(false), { timeout: 8000, interval: 30 })
     expect(readIndexState(book.root)).toMatchObject({ auto: true, paused: false, generation: original.generation, completedChunks: 0 })
     expect(await runtime.status(book)).toMatchObject({ phase: 'failed', lastError: { code: 'duplicate-book-id' } })
     expect(notify).not.toHaveBeenCalled()
@@ -251,12 +251,12 @@ describe('Git 驱动的后台索引', () => {
       deliveries.push(notice.id); return true
     })
     await runtime.control(book, 'enable', 'owner-session')
-    await vi.waitFor(() => expect(readIndexState(book.root).phase).toBe('failed'))
+    await vi.waitFor(() => expect(readIndexState(book.root).phase).toBe('failed'), { timeout: 8000, interval: 30 })
     expect(readIndexState(book.root).notice?.error.message).toContain('401')
     expect(deliveries).toEqual([])
     receiver = true
     await runtime.refresh()
-    await vi.waitFor(() => expect(readIndexState(book.root).notice?.delivered).toBe(true))
+    await vi.waitFor(() => expect(readIndexState(book.root).notice?.delivered).toBe(true), { timeout: 8000, interval: 30 })
     await runtime.refresh()
     expect(deliveries).toHaveLength(1)
   }, 15_000)

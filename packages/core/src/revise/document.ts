@@ -9,7 +9,8 @@ import { checkCommitPath } from '../commit/paths'
 import { commitConfirmed, type CommitConfirmedResult } from '../commit/design'
 import { listChapters } from '../derive/scan'
 import { paths } from '../repo/paths'
-import { nextDraftFileName, listChapterDrafts, isNumberedDraftPath, 草稿字段序 } from '../repo/drafts'
+import { sealedChapterReason } from '../repo/chapter-seal'
+import { nextDraftFileName, listChapterDrafts, isNumberedDraftPath, 草稿字段序, type DraftFile } from '../repo/drafts'
 import type { OperationProvenance } from '../repo/transaction'
 import { referenceLocked } from '../reference/storage'
 import { prepareReferenceAuthorEdit } from '../reference/report'
@@ -23,6 +24,17 @@ export class AuthorDocumentError extends Error {
 
 export function documentHash(text: string): string {
   return createHash('sha256').update(text).digest('hex')
+}
+
+export function authorDraftEditState(drafts: readonly Pick<DraftFile, 'relPath' | '角色' | '版本'>[], relative: string, version: number | null, wasPending: boolean) {
+  const pending = drafts.filter(draft => draft.角色 === '待审稿')
+  const pendingPath = pending[0]?.relPath
+  if (pending.length > 1) return { conflict: `待审稿不唯一：${pending.length} 份，请先核对章节状态` }
+  if (wasPending && pendingPath !== relative) return { conflict: '当前待审稿已变化，不能覆盖新稿' }
+  if (pendingPath !== relative && drafts.some(draft => draft.relPath !== relative && draft.版本 !== null && draft.版本 > (version ?? 0))) {
+    return { conflict: '该章已有更新版本，请打开最新稿后继续修改' }
+  }
+  return { pendingPath }
 }
 
 /** Shared lexical boundary for author documents and finalized source scans. */
@@ -59,10 +71,14 @@ export function authorDocumentPath(root: string, relative: string, allowRoot = f
   return target
 }
 
-export function authorReadOnlyReason(relative: string, shared = false): string | undefined {
+export function authorReadOnlyReason(relative: string, shared = false, root?: string): string | undefined {
   const posix = relative.replace(/\\/g, '/')
   if (!/\.(md|txt)$/i.test(posix)) return '结构化工件由业务工具维护，只读'
   if (shared) return undefined
+  if (root) {
+    const sealed = sealedChapterReason(root, [relative])
+    if (sealed) return sealed
+  }
   if (posix.startsWith('定稿/')) return '定稿更正通过吃书补偿流程处理'
   if (posix.startsWith('构想/')) return '建书构想快照已冻结'
   if (/^草稿区\/(材料包|审核|定稿准备|批次)\//.test(posix)) return '过程工件由业务工具维护，只读'
@@ -77,6 +93,7 @@ export interface AuthorSaveInput {
   readonly shared?: boolean
   readonly provenance?: OperationProvenance
   readonly operationId?: string
+  readonly submitForReview?: boolean
 }
 
 export interface AuthorSaveResult {
@@ -88,6 +105,7 @@ export interface AuthorSaveResult {
   readonly previousBody: string
   readonly version: string | number | null
   readonly changed: boolean
+  readonly pendingDraftPath?: string | null
   readonly commit?: CommitConfirmedResult
 }
 
@@ -153,7 +171,7 @@ function saveAuthorDocumentInner(root: string, input: AuthorSaveInput): AuthorSa
     }
     const operationId = input.operationId ?? randomUUID()
     const receiptRelative = receiptPath(root, operationId, input.shared)
-    const inputHash = documentHash(JSON.stringify([input.path, input.expectedHash, input.body, !!input.shared]))
+    const inputHash = documentHash(JSON.stringify([input.path, input.expectedHash, input.body, !!input.shared, ...(input.submitForReview ? ['submit-for-review'] : [])]))
     if (fs.existsSync(path.join(root, receiptRelative))) {
       const receipt = JSON.parse(fs.readFileSync(path.join(root, receiptRelative), 'utf8')) as AuthorSaveReceipt
       const result = readAuthorSave(root, operationId, input.provenance?.sessionId, input.shared)
@@ -162,7 +180,7 @@ function saveAuthorDocumentInner(root: string, input: AuthorSaveInput): AuthorSa
       if (documentHash(fs.readFileSync(savedTarget, 'utf8')) !== result.hash) throw new AuthorDocumentError('conflict', '这次修改已保存，但文件后来又有变动，请核对磁盘版本')
       return commitSaved(root, result, input.shared, input.provenance)
     }
-    const readonly = authorReadOnlyReason(input.path, input.shared)
+    const readonly = authorReadOnlyReason(input.path, input.shared, root)
     if (readonly) throw new AuthorDocumentError('read-only', readonly)
     if (!fs.existsSync(target) || !fs.statSync(target).isFile()) throw new AuthorDocumentError('not-found', '源文件不存在')
     const original = fs.readFileSync(target, 'utf8')
@@ -173,14 +191,16 @@ function saveAuthorDocumentInner(root: string, input: AuthorSaveInput): AuthorSa
     if (!parsed.ok) throw new AuthorDocumentError('invalid-document', parsed.detail)
     const body = input.body.replace(/\r\n/g, '\n').replace(/\n*$/, '\n')
     const version = extractVersionFields(parsed.data.fields).版本
-    if (body === parsed.data.body.replace(/\r\n/g, '\n').replace(/\n*$/, '\n')) {
+    const isDraft = !input.shared && isNumberedDraftPath(relative)
+    if (input.submitForReview && !isDraft) throw new AuthorDocumentError('invalid-document', '只有编号草稿可以送审')
+    if (body === parsed.data.body.replace(/\r\n/g, '\n').replace(/\n*$/, '\n') && !(input.submitForReview && parsed.data.fields['角色'] !== '待审稿')) {
       return { operationId, path: input.path, previousPath: input.path, hash: input.expectedHash, body, previousBody: parsed.data.body, version, changed: false }
     }
     if (!body.trim() && !input.shared) throw new AuthorDocumentError('invalid-document', '书稿正文不能为空')
     const posix = input.path.replace(/\\/g, '/')
     let destination = posix
+    let pendingDraftPath: string | null | undefined
     let fields = { ...parsed.data.fields }
-    const isDraft = isNumberedDraftPath(posix)
     const operations: Array<{ relPath: string; content: string }> = []
     if (input.shared) {
       const referenceEdit = prepareReferenceAuthorEdit(root, posix, original, body)
@@ -191,27 +211,28 @@ function saveAuthorDocumentInner(root: string, input: AuthorSaveInput): AuthorSa
       const protocol = version === null ? initialVersion('作者手改') : bumpVersion(version, '作者手改', fields['来源快照'])
       fields = applyVersionFields(fields, protocol)
     }
-    if (isDraft && !input.shared) {
+    if (isDraft) {
       const key = listChapters(root).find(chapter => paths.草稿目录(chapter.卷, chapter.章名) === path.posix.dirname(posix))
       if (!key) throw new AuthorDocumentError('invalid-document', '不能确定草稿所属章节')
       const drafts = listChapterDrafts(root, key)
-      const pending = drafts.filter(draft => draft.角色 === '待审稿')
-      if (pending.length > 1) throw new AuthorDocumentError('conflict', `待审稿不唯一：${pending.length} 份，请先核对章节状态`)
-      if (parsed.data.fields['角色'] === '待审稿' && pending[0]?.relPath !== posix) {
-        throw new AuthorDocumentError('conflict', '当前待审稿已变化，不能覆盖新稿')
-      }
-      if (drafts.some(draft => draft.relPath !== posix && draft.版本 !== null && version !== null && draft.版本 > version)) {
-        throw new AuthorDocumentError('conflict', '该章已有更新版本，请打开最新稿后继续修改')
-      }
+      const state = authorDraftEditState(drafts, posix, version, parsed.data.fields['角色'] === '待审稿')
+      if (state.conflict) throw new AuthorDocumentError('conflict', state.conflict)
       destination = path.posix.join(path.posix.dirname(posix), nextDraftFileName(root, key))
       authorDocumentPath(root, destination)
       if (fs.existsSync(path.join(root, destination))) throw new AuthorDocumentError('conflict', '目标稿件已存在')
+      const forReview = state.pendingPath === posix || input.submitForReview === true
+      const selected = forReview || (state.pendingPath === undefined && parsed.data.fields['选定'] === true)
+      pendingDraftPath = forReview ? destination : state.pendingPath ?? null
+      const nextVersion = drafts.reduce((highest, draft) => Math.max(highest, draft.版本 ?? 0), version ?? 0) + 1
+      fields = { ...fields, 版本: nextVersion, 角色: forReview ? '待审稿' : '草稿', 选定: selected,
+        ...(input.submitForReview ? { 保真风险: [] } : {}) }
       for (const draft of drafts) {
-        if (!draft.选定 && !(draft.relPath === posix && draft.角色 === '待审稿')) continue
+        const demote = forReview ? draft.选定 || draft.角色 === '待审稿' : selected && draft.relPath === posix
+        if (!demote) continue
         authorDocumentPath(root, draft.relPath)
         const old = parseDocument(draft.text)
         if (!old.ok) throw new AuthorDocumentError('invalid-document', old.detail)
-        operations.push({ relPath: draft.relPath, content: serializeDocument({ ...old.data.fields, ...(draft.relPath === posix ? { 角色: '草稿' } : {}), 选定: false }, old.data.body, 草稿字段序) })
+        operations.push({ relPath: draft.relPath, content: serializeDocument({ ...old.data.fields, ...(draft.角色 === '待审稿' ? { 角色: '草稿' } : {}), 选定: false }, old.data.body, 草稿字段序) })
       }
     }
     const next = serializeDocument(fields, body, isDraft ? 草稿字段序 : undefined)
@@ -219,6 +240,7 @@ function saveAuthorDocumentInner(root: string, input: AuthorSaveInput): AuthorSa
     const result: AuthorSaveResult = {
       operationId,
       path: destination, previousPath: posix, hash: documentHash(next), body,
+      ...(pendingDraftPath === undefined ? {} : { pendingDraftPath }),
       previousBody: parsed.data.body, version: typeof fields['版本'] === 'string' || typeof fields['版本'] === 'number' ? fields['版本'] : null, changed: true,
     }
     const receipt: AuthorSaveReceipt = { schema: 1, sessionId: input.provenance?.sessionId, inputHash, result }

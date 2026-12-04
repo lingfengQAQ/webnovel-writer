@@ -9,31 +9,25 @@ import { afterAll, describe, expect, it } from 'vitest'
 import * as fs from 'node:fs'
 import * as nodePath from 'node:path'
 import { writeBatchAtomic, writeFileAtomic } from '../src/index'
-import { removeSync } from '../src/repo/remove'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
-const fixtureParent = nodePath.join(process.cwd(), '.tmp')
-fs.mkdirSync(fixtureParent, { recursive: true })
-const bookRoot = fs.mkdtempSync(nodePath.join(fixtureParent, 'f6-cross-drive-book-'))
-const tmpDrive = nodePath.parse(require('node:os').tmpdir()).root
-const bookDrive = nodePath.parse(process.cwd()).root
-const crossDrive = tmpDrive.toLowerCase() !== bookDrive.toLowerCase()
+const bookRoot = fs.mkdtempSync(nodePath.join(process.cwd(), '.tmp_f6_'))
 
-afterAll(() => { removeSync(bookRoot) })
+afterAll(() => {
+  removeFixtureSync(bookRoot)
+})
 
 describe('F6:跨盘原子写入', () => {
-  it('环境前提:书仓与系统临时目录异盘(同盘环境本例退化为普通验证)', () => {
-    expect(crossDrive || tmpDrive === bookDrive).toBe(true)
-  })
 
   it('单文件与批量写入成功(跨盘亦然),内容完整', () => {
     const rel = '定稿/卷01/0001-开篇任务.md'
-    writeFileAtomic(bookRoot, rel, '跨盘原子写入正文。\n\n第二段。')
-    expect(fs.readFileSync(nodePath.join(bookRoot, rel), 'utf-8')).toContain('跨盘原子写入正文')
     writeBatchAtomic(bookRoot, [
       { relPath: '大纲/卷规划/卷01/章细纲/0001-开篇任务.md', content: '# 章细纲\n' },
       { relPath: '草稿区/草稿/卷01-开篇任务/稿1.md', content: '草稿正文' },
     ])
     expect(fs.existsSync(nodePath.join(bookRoot, '草稿区/草稿/卷01-开篇任务/稿1.md'))).toBe(true)
+    writeFileAtomic(bookRoot, rel, '跨盘原子写入正文。\n\n第二段。')
+    expect(fs.readFileSync(nodePath.join(bookRoot, rel), 'utf-8')).toContain('跨盘原子写入正文')
   })
 
   it('写入后目录零临时残留', () => {

@@ -102,6 +102,7 @@
 .webnovel .nw-focus .ed-menu.sub-inline { display: flex; flex-direction: column; max-height: calc(100% - 12px); }
 .webnovel .nw-focus .ed-menu.sub-inline .ed-menu-main { min-height: 0; overflow-y: auto; }
 .webnovel .nw-focus .ed-menu-header { padding: 6px 8px; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.webnovel .nw-focus .ed-menu-note { white-space: normal; }
 .webnovel .nw-focus .ed-menu-section + .ed-menu-section { margin-top: 3px; padding-top: 3px; border-top: .5px solid var(--dsw-alias-border-l2); }
 .webnovel .nw-focus .ed-menu-row { display: flex; flex-wrap: wrap; gap: 2px; justify-content: space-between; }
 .webnovel .nw-focus .ed-menu-item {

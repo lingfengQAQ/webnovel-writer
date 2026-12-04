@@ -9,6 +9,7 @@ import { parseWindow, type ChapterKey } from '../derive/scan'
 import { isWindowEntryReady } from '../derive/states'
 import { applyVersionFields, bumpVersion, initialVersion } from '../provenance'
 import { writeBatchAtomic, writeFileAtomic } from '../repo/atomic'
+import { assertWritableTargets } from '../repo/transaction'
 import { removeSync } from '../repo/remove'
 import { parseDocument, serializeDocument } from '../repo/frontmatter'
 import { assertSegment, paths } from '../repo/paths'
@@ -133,6 +134,9 @@ export function checkConfirmable(bookRoot: string, key: Pick<ChapterKey, '卷' |
   assertSegment(key.章名, '章名')
 
   const candidateRel = paths.候选细纲(key.卷, key.章名)
+  try { assertWritableTargets(bookRoot, [candidateRel]) } catch (error) {
+    return { ok: false, gaps: [error instanceof Error ? error.message : String(error)] }
+  }
   const candidateText = readText(bookRoot, candidateRel)
   if (candidateText === null) gaps.push('候选细纲不存在')
 

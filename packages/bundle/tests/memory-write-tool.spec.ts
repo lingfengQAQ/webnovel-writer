@@ -6,10 +6,11 @@ import { execFileSync } from 'node:child_process'
 import { assertObjectJsonSchema } from '@deepseek-ai/dsh-tools'
 import { paths, preparePack, serializeDocument } from '@webnovel/core'
 import { createNovelTools } from '../src/novel-tools'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 const roots: string[] = []
 const root = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-tool-')); roots.push(dir); return dir }
-afterAll(() => { for (const dir of roots) fs.rmSync(dir, { recursive: true, force: true }) })
+afterAll(() => { for (const dir of roots) removeFixtureSync(dir) })
 const data = { 操作: '新增', 名称: '范围选择', 描述: '未来采用何种视角', 类: '文风', 来源: '对谈', 正文: '采用主角限知视角。' }
 function fixture() {
   const ws = root()

@@ -15,6 +15,7 @@ import {
   writeCandidate,
   writeBookMemory,
 } from '../src/index'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkDir(prefix: string): string {
@@ -22,7 +23,7 @@ function mkDir(prefix: string): string {
   roots.push(dir)
   return dir
 }
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 function initGit(root: string): void {
   expect(spawnSync('git', ['init'], { cwd: root, windowsHide: true }).status).toBe(0)

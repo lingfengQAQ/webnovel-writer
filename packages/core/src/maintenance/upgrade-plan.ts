@@ -1,5 +1,7 @@
+import fs from 'node:fs'
 import { contentHash, stableJson } from '../commit/receipt'
 import { parseDocument } from '../repo/frontmatter'
+import { sealedChapterReason } from '../repo/chapter-seal'
 import { parseBookFormatVersion } from '../repo/book-format'
 import { paths, LEDGER_NAMES } from '../repo/paths'
 import { parseLedgerHistory } from '../ledger'
@@ -14,6 +16,11 @@ import { isUpgradeDraft } from './upgrade-rule-draft'
 import type { ChapterOpeningInspection } from './opening'
 import { BOOK_UPGRADE_RULE_VERSION, type BookUpgradePreview, type UpgradeChange } from './upgrade-types'
 import { uniqueMaintenanceIssues, type BookInspection, type MaintenanceIssue } from './types'
+
+export function isUnsignedUpgradeFinal(absolutePath: string): boolean {
+  const final = parseDocument(fs.readFileSync(absolutePath, 'utf8'))
+  return final.ok && !Object.hasOwn(final.data.fields, '草稿留档摘要')
+}
 
 export interface PreparedBookUpgrade {
   readonly preview: BookUpgradePreview
@@ -98,6 +105,8 @@ export function prepareBookUpgrade(root: string, ownedOperation?: string): Prepa
     const rules = planUpgradeRules(inventory.files)
     errors.push(...rules.issues)
     const changes = [...rules.changes]
+    const sealed = sealedChapterReason(root, changes.map(change => change.relPath), isUnsignedUpgradeFinal)
+    if (sealed) errors.push(issue('UPGRADE_CHAPTER_SEALED', '.', sealed))
     if (!format.ok && format.kind === 'unversioned') changes.push(formatChange(original!))
     const openingReader = new UpgradeReader(root, new Map(changes.map(change => [change.relPath, change.after])), ownedOperation)
     const opening = inspectChapterOpeningSnapshot(openingReader)

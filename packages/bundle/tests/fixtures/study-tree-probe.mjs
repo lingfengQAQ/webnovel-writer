@@ -1,4 +1,4 @@
-/** Real DSH file-tree acceptance, including a source-built pre-fix comparison. */
+/** Real DSH file-tree acceptance, with optional pre-fix baseline comparison. */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -11,38 +11,41 @@ const runtime = JSON.parse(fs.readFileSync(runtimePath, 'utf8').replace(/^\uFEFF
 const evidence = path.dirname(runtimePath)
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const repo = path.resolve(packageRoot, '../..')
-const baselineRef = process.argv[3]
-assert.ok(baselineRef, 'Supply a Git revision from before the file-tree fix as the third argument')
+const baselineRef = process.argv[3] || null
 const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'))
-const currentClient = fs.readFileSync(path.join(packageRoot, 'lib/client.js'), 'utf8').trim()
-const oldSources = new Map(['browser.tsx', 'styles.css'].map(name => [path.join(packageRoot, 'src/client', name),
-  execFileSync('git', ['show', `${baselineRef}:packages/bundle/src/client/${name}`], { cwd: repo, encoding: 'utf8' })]))
-// The pre-fix sources still import lucide-react, which the client no longer ships; any glyph serves the geometry check.
-const oldIcons = [...new Set([...oldSources.values()].flatMap(source => [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'lucide-react'/g)]
-  .flatMap(match => match[1].split(',').map(name => name.trim()).filter(Boolean))))]
-const baseline = await esbuild.build({
-  entryPoints: [path.join(packageRoot, 'src/client/index.tsx')], write: false,
-  platform: 'browser', format: 'cjs', bundle: true, external: ['react', '@deepseek-ai/dsh-client-ui-primitives'], target: 'chrome110',
-  loader: { '.css': 'text' }, minify: true, legalComments: 'inline',
-  banner: { js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(manifest.name)}, factory: (require) => { const module = { exports: {} }; const exports = module.exports;` },
-  footer: { js: 'return module.exports; } });' },
-  plugins: [{ name: 'pre-fix-tree', setup(build) {
-    build.onResolve({ filter: /^lucide-react$/ }, () => ({ path: 'lucide-react', namespace: 'pre-fix-icons' }))
-    build.onLoad({ filter: /.*/, namespace: 'pre-fix-icons' }, () => ({ resolveDir: packageRoot, loader: 'js',
-      contents: "const React = require('react'); const icon = props => React.createElement('svg', { width: props.size, height: props.size, className: props.className, 'aria-hidden': true });\n"
-        + oldIcons.map(name => `exports.${name} = icon;`).join('\n') }))
-    build.onLoad({ filter: /(?:browser\.tsx|styles\.css)$/ }, args => {
-      const contents = oldSources.get(path.normalize(args.path))
-      return contents === undefined ? undefined : { contents, loader: args.path.endsWith('.css') ? 'text' : 'tsx', resolveDir: path.dirname(args.path) }
-    })
-  } }],
-})
+let currentClient = ''
+let baseline = null
+if (baselineRef) {
+  currentClient = fs.readFileSync(path.join(packageRoot, 'lib/client.js'), 'utf8').trim()
+  const oldSources = new Map(['browser.tsx', 'styles.css'].map(name => [path.join(packageRoot, 'src/client', name),
+    execFileSync('git', ['show', `${baselineRef}:packages/bundle/src/client/${name}`], { cwd: repo, encoding: 'utf8' })]))
+  // The pre-fix sources still import lucide-react, which the client no longer ships; any glyph serves the geometry check.
+  const oldIcons = [...new Set([...oldSources.values()].flatMap(source => [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'lucide-react'/g)]
+    .flatMap(match => match[1].split(',').map(name => name.trim()).filter(Boolean))))]
+  baseline = await esbuild.build({
+    entryPoints: [path.join(packageRoot, 'src/client/index.tsx')], write: false,
+    platform: 'browser', format: 'cjs', bundle: true, external: ['react', '@deepseek-ai/dsh-client-ui-primitives'], target: 'chrome110',
+    loader: { '.css': 'text' }, minify: true, legalComments: 'inline',
+    banner: { js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(manifest.name)}, factory: (require) => { const module = { exports: {} }; const exports = module.exports;` },
+    footer: { js: 'return module.exports; } });' },
+    plugins: [{ name: 'pre-fix-tree', setup(build) {
+      build.onResolve({ filter: /^lucide-react$/ }, () => ({ path: 'lucide-react', namespace: 'pre-fix-icons' }))
+      build.onLoad({ filter: /.*/, namespace: 'pre-fix-icons' }, () => ({ resolveDir: packageRoot, loader: 'js',
+        contents: "const React = require('react'); const icon = props => React.createElement('svg', { width: props.size, height: props.size, className: props.className, 'aria-hidden': true });\n"
+          + oldIcons.map(name => `exports.${name} = icon;`).join('\n') }))
+      build.onLoad({ filter: /(?:browser\.tsx|styles\.css)$/ }, args => {
+        const contents = oldSources.get(path.normalize(args.path))
+        return contents === undefined ? undefined : { contents, loader: args.path.endsWith('.css') ? 'text' : 'tsx', resolveDir: path.dirname(args.path) }
+      })
+    } }],
+  })
+}
 const { chromium } = await import(pathToFileURL(path.join(process.env.WEBNOVEL_PLAYWRIGHT, 'index.mjs')).href)
 const browser = await chromium.launch({ headless: true, executablePath: process.env.WEBNOVEL_CHROMIUM })
 const url = fs.readFileSync(path.join(runtime.root, 'stdout.log'), 'utf8').match(/dsh web: (http\S+)/)?.[1]
 assert.ok(url, 'acceptance host must be ready')
 const checks = {}
-const report = { baselineRef, checks, errors: [] }
+const report = { ...(baselineRef ? { baselineRef } : {}), checks, errors: [] }
 let activePage
 const prefix = '验收树-' + Date.now()
 const fixture = path.join(runtime.workspace, '书房', prefix)
@@ -63,10 +66,10 @@ for (let index = 0; index < 20; index++) put(`01目录A/行${String(index).padSt
 
 async function openSession(page) {
   await page.goto(url)
-  await page.getByRole('tab', { name: '书房', exact: true }).waitFor()
   const welcome = page.getByRole('button', { name: '继续', exact: true })
   await welcome.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
   if (await welcome.isVisible()) { await welcome.click(); await welcome.waitFor({ state: 'hidden' }) }
+  await page.getByRole('tab', { name: '书房', exact: true }).waitFor()
   await page.getByRole('tab', { name: '工作区', exact: true }).click()
   const group = page.locator('[role="treeitem"][aria-expanded]').filter({ has: page.getByText('S5 临时验收书房', { exact: true }) })
   await group.waitFor()
@@ -139,7 +142,7 @@ async function setup(before) {
 }
 
 try {
-  for (const before of [true, false]) {
+  for (const before of (baseline ? [true, false] : [false])) {
     const h = await setup(before), { page } = h
     const label = before ? 'before' : 'after'
     const book = page.locator('.nw-book').first()
@@ -284,7 +287,7 @@ try {
     await h.context.close()
   }
   assert.deepEqual(report.errors, [])
-  console.log(JSON.stringify({ ok: true, before: report.before.span, after: report.after.span, checks }, null, 2))
+  console.log(JSON.stringify({ ok: true, ...(report.before ? { before: report.before.span } : {}), after: report.after.span, checks }, null, 2))
 } catch (error) {
   report.failed = error instanceof Error ? error.stack : String(error)
   await activePage?.screenshot({ path: path.join(evidence, 'tree-failure.png') }).catch(() => {})

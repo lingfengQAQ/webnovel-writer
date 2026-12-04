@@ -152,6 +152,24 @@ describe('定稿与留档使用同一次真实作者裁决', { timeout: 30_000 }
     expect(bytes(f.bookRoot)).toEqual(before)
   })
 
+  it('提交中断且留档完整时，相同定稿请求只补提交，反向裁决不能改写已封存清单', async () => {
+    const fixtureBook = fixture(), packageDir = fixtureBook.prepare()
+    const { bookRoot, args, call, put, read } = fixtureBook
+    git(bookRoot, 'config', 'core.hooksPath', '.git/hooks')
+    const hook = '.git/hooks/pre-commit', request = { ...args, summary: '本章完成' }
+    put(hook, '#!/bin/sh\nexit 1\n'); fs.chmodSync(path.join(bookRoot, hook), 0o755)
+    expect(await call('novel_settle_chapter', request)).toMatchObject({ ok: false, code: 'partial-commit' })
+    const receipt = listArchiveReceipts(bookRoot)[0]!
+    const evidence = [`${packageDir}/清单.json`, `草稿区/.archive-receipts/${receipt.scope}.json`, ...receipt.outputs.map(item => item.relPath)]
+    const before = evidence.map(read), head = git(bookRoot, 'rev-parse', 'HEAD')
+    expect(core.writeSettlementDecision(bookRoot, key, '已退回')).toMatchObject({ ok: false, reason: expect.stringMatching(/留档/) })
+    fs.unlinkSync(path.join(bookRoot, hook))
+    expect(await call('novel_settle_chapter', request)).toMatchObject({ ok: true })
+    expect(git(bookRoot, 'rev-list', '--count', `${head}..HEAD`)).toBe('1')
+    expect(evidence.map(read)).toEqual(before)
+    expect(core.inspectChapterOpening(bookRoot).状态).toBe('边界已核对')
+  }, 120_000)
+
   it.each(['source', 'new'] as const)('等待批准时%s变化使旧批准失效，后来字节保留', async kind => {
     const f = fixture(); f.prepare()
     const initialHead = git(f.bookRoot, 'rev-parse', 'HEAD')

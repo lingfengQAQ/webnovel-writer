@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import * as os from 'node:os'
 import { createHash } from 'node:crypto'
 import { listQuarantined, recoverTransactions, runTransaction, withBookLock, writeBatchAtomic } from '../src'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkRoot(): string {
@@ -11,7 +12,7 @@ function mkRoot(): string {
   roots.push(root)
   return root
 }
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true }) } catch { /* temp cleanup */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* temp cleanup */ } } })
 
 describe('书仓写入锁', () => {
   it('同一进程嵌套可重入,退出后锁清理', () => {

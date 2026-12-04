@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import * as os from 'node:os'
 import { paths, seedMinDesign, serializeDocument, writeFileAtomic } from '@webnovel/core'
 import { volumeSummaryCli } from '../src/scripts/volume-summary-cli'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 const roots: string[] = []
 function mkBook(): string {
@@ -12,7 +13,7 @@ function mkBook(): string {
   seedMinDesign(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放 */ } } })
 
 function finalize(root: string, chapters: number, opts: { 缺摘要?: number[] } = {}): void {
   writeFileAtomic(root, paths.卷纲(1), '# 卷纲\n\n卷01｜1 案／3 章\n\n## 叙事结构 〔已确认〕\n\nx\n\n## 卷末兑现 〔已确认〕\n\n- 结案。\n')

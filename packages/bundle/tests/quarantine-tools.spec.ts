@@ -5,9 +5,10 @@ import * as path from 'node:path'
 import { paths } from '@webnovel/core'
 import { createNovelTools } from '../src/novel-tools'
 import { decideTargetForFile } from '../src/gates'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 const roots: string[] = []
-afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
+afterEach(() => { for (const root of roots.splice(0)) removeFixtureSync(root) })
 
 it('原生窗口工具在派发 write 前拒绝已隔离目标', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quarantine-tool-')); roots.push(root)

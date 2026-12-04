@@ -5,6 +5,7 @@ import * as os from 'node:os'
 import { deriveDesign, scanDesign, type DesignFacts } from '../src/derive/design'
 import { serializeDocument } from '../src/repo/frontmatter'
 import { writeReadyDesign } from './fixtures/ready-design'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 function facts(over: Partial<DesignFacts> = {}): DesignFacts {
   return {
@@ -64,7 +65,7 @@ function put(root: string, rel: string, content: string): void {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
   fs.writeFileSync(path.join(root, rel), content, 'utf-8')
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 function seedReady(root: string): void { writeReadyDesign(root) }
 

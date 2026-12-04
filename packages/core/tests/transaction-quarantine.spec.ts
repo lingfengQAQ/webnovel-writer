@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { listQuarantined, writeBatchAtomic, writeFileAtomic } from '../src'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function book(): string {
@@ -11,7 +12,7 @@ function book(): string {
   return root
 }
 afterEach(() => {
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+  for (const root of roots.splice(0)) removeFixtureSync(root)
 })
 
 describe('事务隔离与持久化（PR-4）', () => {

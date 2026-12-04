@@ -2,6 +2,7 @@ node_modules/
 lib/
 dist/
 .tmp/
+.tmp_*
 .webnovel/
 .dsh/
 .agents/

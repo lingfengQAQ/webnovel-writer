@@ -19,6 +19,6 @@
   },
   "license": "GPL-3.0-only",
   "engines": {
-    "node": ">=24.9.0"
+    "node": ">=24.21.0"
   }
 }

@@ -7,6 +7,7 @@ import { archiveChapter, archiveRetcon } from '../src/commit/archive'
 import { serializeDocument } from '../src/repo/frontmatter'
 import { queryLedger, queryMemory } from '../src/ledger'
 import { planSettlement } from '../src/settlement'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 const key = { 卷: 1, 章: 1, 章名: '开篇任务' } as const
@@ -53,7 +54,7 @@ function putPackage(root: string, candidates: Record<string, string>): string {
   return rel
 }
 
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 describe('更正最新账本历史(F07)', () => {
   it('只替换最新同名段，旧历史、旁边条目及 CRLF 空白原样保留', () => {

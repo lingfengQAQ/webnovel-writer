@@ -47,6 +47,11 @@ export function isNumberedDraftPath(relative: string): boolean {
   return /^草稿区\/草稿\/[^/]+\/稿\d+\.md$/.test(filenameCase(relative.replace(/\\/g, '/')))
 }
 
+export function draftFidelityRisks(fields: Readonly<Record<string, unknown>>): string[] {
+  const risks = fields['保真风险']
+  return (Array.isArray(risks) ? risks : risks == null ? [] : [risks]).map(String).filter(value => value.trim())
+}
+
 export function listChapterDrafts(bookRoot: string, key: Pick<ChapterKey, '卷' | '章名'>): readonly DraftFile[] {
   const dir = paths.草稿目录(key.卷, key.章名)
   const abs = path.join(bookRoot, dir)

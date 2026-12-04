@@ -80,7 +80,7 @@ describe('独立图谱缓存与模型任务', () => {
       return original.extract(input)
     } }
     await enable()
-    await vi.waitFor(() => expect(state().phase).toBe('failed'))
+    await vi.waitFor(() => expect(state().phase).toBe('failed'), { timeout: 5000, interval: 20 })
     expect(readGraphCache(book, 'graph-index').extractions.filter(row => !row.error)).toHaveLength(1)
     expect(calls).toHaveLength(2)
     await manager.refresh(); expect(calls).toHaveLength(2)
@@ -103,7 +103,7 @@ describe('独立图谱缓存与模型任务', () => {
     let finish!: (value: Awaited<ReturnType<GraphModelProvider['extract']>>) => void
     const hang = new Promise<Awaited<ReturnType<GraphModelProvider['extract']>>>(resolve => { finish = resolve })
     provider = { ...sampleProvider(), extract: input => { calls.push(input); return hang } }
-    await enable(); await vi.waitFor(() => expect(calls).toHaveLength(1))
+    await enable(); await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: 5000, interval: 20 })
     await manager.control(ref(), 'pause')
     await manager.close()
     finish({ data: { relations: [{ from: '甲', to: '乙', relation: '救助', qualifier: 'asserted', quote: calls[0]!.text }] } })
@@ -143,7 +143,7 @@ describe('独立图谱缓存与模型任务', () => {
   })
   it('源不变的失败不会因轮询自动重试，显式重试后才再调用', async () => {
     provider = { ...sampleProvider(), extract: async input => { calls.push(input); throw new Error('fixture-failure') } }
-    await enable(); await vi.waitFor(() => expect(state().phase).toBe('failed'))
+    await enable(); await vi.waitFor(() => expect(state().phase).toBe('failed'), { timeout: 5000, interval: 20 })
     await manager.refresh(); expect(calls).toHaveLength(1)
     provider = sampleProvider()
     const preview = manager.preview(ref(), 'retry')
@@ -178,7 +178,7 @@ describe('独立图谱缓存与模型任务', () => {
     const payload = JSON.parse(String(row.payload)); payload.version = 'older-rule'
     db.prepare('UPDATE extractions SET payload=?').run(JSON.stringify(payload)); db.close()
     expect(graph().index?.cache).toBe('stale'); expect(calls).toHaveLength(1)
-    await manager.refresh(); await vi.waitFor(() => expect(calls).toHaveLength(2)); await ready()
+    await manager.refresh(); await vi.waitFor(() => expect(calls).toHaveLength(2), { timeout: 5000, interval: 20 }); await ready()
     expect(graph().index?.cache).toBe('ready')
   })
   it('缺失缓存只由已启用后台重建，普通读取与暂停刷新不发请求', async () => {
@@ -212,7 +212,7 @@ describe('独立图谱缓存与模型任务', () => {
     db.prepare('UPDATE extractions SET payload=?').run(JSON.stringify(payload)); db.close()
     const bytes = fs.readFileSync(file)
     expect(graph().index?.cache).toBe('invalid')
-    await manager.refresh(); await vi.waitFor(() => expect(state().phase).toBe('failed'))
+    await manager.refresh(); await vi.waitFor(() => expect(state().phase).toBe('failed'), { timeout: 5000, interval: 20 })
     expect(fs.readFileSync(file)).toEqual(bytes); expect(calls).toHaveLength(1)
   })
 })

@@ -35,6 +35,19 @@ describe('真实书房目录服务', () => {
     put('雾港/定稿/卷01/0001-开篇.md', serializeDocument({ 角色: '已定稿', 版本: 1 }, '已经入档的正文'))
     expect(service.chapters('book:fog').chapters.find(item => item.chapter === 1)).toMatchObject({ finalized: true, status: '完成' })
   })
+  it('目录、审核记录和章内文件统一标记已留档，细纲勘误候选不冒充留档证据', () => {
+    const service = new StudyService(root), space = 'book:fog', directory = '草稿区/草稿/卷01-开篇'
+    put('雾港/定稿/卷01/0001-开篇.md', serializeDocument({ 状态: '已定稿' }, '定稿正文'))
+    put('雾港/草稿区/章细纲/卷01-开篇.md', serializeDocument({ 状态: '候选' }, '留档细纲'))
+    put('雾港/草稿区/审核/卷01-开篇.json', '{}')
+    expect(service.read({ space, path: '草稿区/章细纲/卷01-开篇.md' }).badge).toBe('候选')
+    for (const [parent, name] of [['草稿区/草稿', '卷01-开篇'], ['草稿区/审核', '卷01-开篇.json'], [directory, '稿1.md']] as const) {
+      expect(service.tree({ space, path: parent }).find(item => item.name === name)?.badge).toBe('已留档')
+    }
+    const ref = { space, path: `${directory}/稿1.md` }, doc = service.read(ref)
+    expect(doc).toMatchObject({ badge: '已留档', readOnly: expect.stringMatching(/留档/), body: expect.stringContaining('待审稿正文') })
+    expect(() => service.save(ref, doc.hash, '新正文', {})).toThrow(/留档/)
+  })
   it('多书与共享资料分开，逐层只返回直接子项', () => {
     const service = new StudyService(root)
     expect(service.shelf().books.map(book => book.id).sort()).toEqual(['book:fog', 'book:night'])
@@ -107,6 +120,59 @@ async function serve(followup = vi.fn(), indexing?: BookIndexManager, editorRequ
 }
 
 describe('已通过宿主认证的书房 Fetch 保存和原生通知入口', () => {
+  it('送审预检按同章元数据版本而非文件名，只读快照不替代锁内冲突检查', async () => {
+    const { post, followup } = await serve(), service = new StudyService(root)
+    const directory = '草稿区/草稿/卷01-开篇', ref = { space: 'book:fog', path: `${directory}/稿12.md` }
+    const original = serializeDocument({ 版本: 5, 角色: '草稿', 选定: false, 保真风险: ['需核对'] }, '我的备选稿')
+    const target = put(`雾港/${ref.path}`, original)
+    put('雾港/草稿区/草稿/卷01-其他/稿1.md', serializeDocument({ 版本: 99 }, '其他章节'))
+    const higher = put(`雾港/${directory}/稿2.md`, serializeDocument({ 版本: 5, 角色: '草稿' }, '同版本不是更新稿'))
+    const { body, hash } = service.read(ref)
+    const check = () => post('draft-review-status', { ref, hash })
+    expect((await check()).body.value).toEqual({ eligible: true })
+    fs.writeFileSync(higher, serializeDocument({ 版本: 6, 角色: '草稿' }, '稍后落盘的新版本'))
+    const before = fs.readdirSync(path.dirname(target))
+    expect((await check()).body.value).toEqual({ eligible: false, reason: expect.stringMatching(/已有更新版本/) })
+    const result = await post('save', { ref, hash, body, submitForReview: true, operationId: 'late-review-operation' })
+    expect(result.status).toBe(409)
+    expect(fs.readFileSync(target, 'utf8')).toBe(original)
+    expect(fs.readdirSync(path.dirname(target))).toEqual(before)
+    expect(followup).not.toHaveBeenCalled()
+    fs.unlinkSync(higher)
+    expect((await check()).body.value).toEqual({ eligible: true })
+    expect((await post('draft-review-status', { ref, hash: '旧文件哈希' })).body.value).toMatchObject({ eligible: false })
+  })
+
+  it('送审预检沿用书房授权，多待审稿和已归档都不开放入口', async () => {
+    const { post } = await serve(), service = new StudyService(root)
+    const directory = '草稿区/草稿/卷01-开篇', ref = { space: 'book:fog', path: `${directory}/稿3.md` }
+    put(`雾港/${ref.path}`, serializeDocument({ 版本: 3, 角色: '草稿' }, '备选'))
+    const hash = service.read(ref).hash
+    expect((await post('draft-review-status', { ref, hash, sessionId: 'child' })).status).toBe(400)
+    const misplaced = { space: ref.space, path: '草稿区/草稿/未归章/稿1.md' }
+    put(`雾港/${misplaced.path}`, serializeDocument({ 版本: 1, 角色: '草稿' }, '未归章稿'))
+    expect(service.draftReviewStatus(misplaced, service.read(misplaced).hash)).toMatchObject({ eligible: false, reason: '不能确定草稿所属章节' })
+    put(`雾港/${directory}/稿2.md`, serializeDocument({ 版本: 2, 角色: '待审稿' }, '另一份待审稿'))
+    expect(service.draftReviewStatus(ref, hash)).toMatchObject({ eligible: false, reason: expect.stringContaining('待审稿不唯一') })
+    put('雾港/定稿/卷01/0001-开篇.md', serializeDocument({ 状态: '已定稿' }, '定稿'))
+    expect(service.draftReviewStatus(ref, hash)).toMatchObject({ eligible: false, reason: expect.stringContaining('留档') })
+  })
+
+  it('普通保存保留备选风险，只有布尔确认可将未改正文送审', async () => {
+    const { post } = await serve(), service = new StudyService(root)
+    const pathPrefix = '草稿区/草稿/卷01-开篇/', space = 'book:fog', ref = { space, path: pathPrefix + '稿2.md' }
+    put(`雾港/${ref.path}`, serializeDocument({ 版本: 2, 角色: '草稿', 选定: false, 保真风险: ['核对船票'] }, '备选原稿'))
+    const saved = await post('save', { ref, hash: service.read(ref).hash, body: '备选新稿', operationId: 'alternate-save-0001' })
+    expect(saved.body.value).toMatchObject({ document: { badge: '备选稿', reviewRisks: ['核对船票'] },
+      pendingDraftPath: pathPrefix + '稿1.md', route: expect.stringContaining(pathPrefix + '稿1.md') })
+    const { document } = saved.body.value
+    const send = { ref: document.ref, hash: document.hash, body: document.body, operationId: 'alternate-send-0001' }
+    expect((await post('save', { ...send, submitForReview: 'true' })).body).toMatchObject({ ok: false, code: 'invalid-document' })
+    expect(service.read({ space, path: pathPrefix + '稿1.md' }).badge).toBe('待审稿')
+    const promoted = await post('save', { ...send, submitForReview: true })
+    expect(promoted.body.value).toMatchObject({ changed: true, document: { badge: '待审稿', reviewRisks: [] } })
+    expect(service.read({ space, path: pathPrefix + '稿1.md' }).badge).toBe('备选稿')
+  })
   it('rc.3没有roots时只接纳确切存活的普通会话，普通fork不按parentSession误拒', async () => {
     const main = { id: 'main', session: { header: { cwd: root } }, followup: vi.fn() }
     const child = { ...main, id: 'child', session: { header: { cwd: root, origin: 'subagent' } } }

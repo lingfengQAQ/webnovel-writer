@@ -8,6 +8,7 @@ import { draftHashOf, reviewInputFingerprintOf } from '../src/evidence/record'
 import { parseDocument } from '../src/repo/frontmatter'
 import { serializeDocument } from '../src/repo/frontmatter'
 import { findPendingReviewDraft, listChapterDrafts } from '../src/repo/drafts'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkBook(): string {
@@ -22,7 +23,7 @@ function put(root: string, rel: string, content: string): void {
 function md(fields: Record<string, unknown>, body = '内容'): string {
   return serializeDocument(fields, body)
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 const key = { 卷: 1, 章: 3, 章名: '初见' } as const
 

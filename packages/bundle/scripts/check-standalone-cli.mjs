@@ -31,9 +31,9 @@ export function checkStandaloneScripts(installedPackage, book, reportPath, block
   const run = args => spawnSync(process.execPath, ['--permission', ...grants, ...args], {
     cwd: path.dirname(book), env, encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 5 * 1024 * 1024,
   })
-  const chapter = ['--卷', '1', '--章', '1', '--章名', '章1']
+  const chapter = ['--卷', '1', '--章', '4', '--章名', '章4']
   const argumentsByFunction = {
-    draftLengthCli: ['--稿件', '草稿区/草稿/卷01-章1/稿1.md'],
+    draftLengthCli: ['--稿件', '草稿区/草稿/卷01-章4/稿1.md'],
     runChecksCli: [...chapter, '--审读材料', 'true'],
     analyzeImpactCli: ['--变更路径', '世界书/人物档案/主角.md'],
     materialsCli: chapter, packCli: chapter, volumeSummaryCli: ['--卷', '1'],

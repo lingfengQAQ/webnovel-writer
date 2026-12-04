@@ -26,6 +26,7 @@ import {
   preparePack,
 } from '../src/index'
 import { runReview } from '@webnovel/review'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkBook(withGit = true): string {
@@ -41,7 +42,7 @@ function mkBook(withGit = true): string {
   }
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放 */ } } })
 
 const key = { 卷: 1, 章: 1, 章名: '开篇任务' } as const
 function git(cwd: string, args: readonly string[]): string {
@@ -140,7 +141,7 @@ describe('F7:提交失败后的可重试恢复', () => {
     fs.chmodSync(nodePath.join(hooksDir, 'pre-commit'), 0o755)
   }
   function removeHook(root: string): void {
-    fs.rmSync(nodePath.join(root, '.git', 'hooks', 'pre-commit'), { force: true })
+    removeFixtureSync(nodePath.join(root, '.git', 'hooks', 'pre-commit'))
   }
 
   it('失败 hook → ok:false 且 written:true,文件已落盘;移除 hook 重试 → committed;再重试 → alreadyCommitted 且提交数不变', () => {

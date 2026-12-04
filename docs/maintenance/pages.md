@@ -18,7 +18,7 @@ npx serve .tmp/pages        # 或任何静态服务器
 
 ## 部署
 
-`.github/workflows/v8-pages.yml` 在推送到 v8 且站点相关路径变化时构建并用官方 Pages Actions 部署；对 v8 的 PR 只构建不上传。Actions 全部固定到 commit，部署 job 只持有 `pages: write` 与 `id-token: write`。
+`.github/workflows/v8-pages.yml` 仅在推送到 v8 且站点相关路径变化时构建并用官方 Pages Actions 部署，不在 PR 重复运行。Actions 全部固定到 commit，部署 job 只持有 `pages: write` 与 `id-token: write`。
 
 首次启用需要维护者在仓库设置中完成（一次性）：
 
@@ -89,7 +89,7 @@ master README 可在标题后加入：
 
 ## 首页与截图
 
-首页保留短句和必要操作入口。平台、许可、视频下载等图标带说明和可访问名称；细节放进对应文档。客户端入口使用 DeepSeek 官网。Windows、Linux 和 macOS 的验证范围以安装页为准。
+首页保留短句和必要操作入口。平台、许可、视频下载等图标带说明和可访问名称；细节放进对应文档。客户端入口使用 DeepSeek 官网。Windows 和 Linux 的验证范围以安装页为准。
 
 2026-10-06 更新了工作台、书房文件树和编辑器菜单、建议、批注共五张截图。它们来自 DSH 0.2.0-rc.2 Web 端与 npm Scriptor 8.2.0，原文是[《河埠旧事》](examples/河埠旧事.md)。编辑建议和批注来自 DeepSeek 官方 API，保存操作实际产生稿2；示例不是固定响应。
 

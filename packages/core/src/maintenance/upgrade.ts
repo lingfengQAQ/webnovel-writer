@@ -2,12 +2,12 @@ import path from 'node:path'
 import { contentHash, stableJson } from '../commit/receipt'
 import { commitWithIsolatedIndex, runGit } from '../commit/git'
 import { withBookLock, lockIsStale, currentBookProvenance } from '../repo/lock'
-import { writeBatchAtomic } from '../repo/atomic'
+import { runBookUpgradeTransaction } from '../repo/transaction'
 import { parseDocument } from '../repo/frontmatter'
 import { paths } from '../repo/paths'
 import { UpgradeReader, readUpgradeInventory, upgradeRootIdentity } from './upgrade-reader'
 import { openingGit, readOpeningGitState } from './opening-git'
-import { prepareBookUpgrade } from './upgrade-plan'
+import { isUnsignedUpgradeFinal, prepareBookUpgrade } from './upgrade-plan'
 import { inspectUpgradeInterruption, recoverUpgradeInterruption, type UpgradeInterruption } from './upgrade-recovery'
 import { makeUpgradeReceipt, serializeUpgradeReceipt, readUpgradeReceipt, parseUpgradeReceipt, upgradeReceiptPath,
   verifyUpgradeOutputs, verifyUpgradeBook, upgradeCommitted, upgradeCommitMessage, upgradePaths, type UpgradeReceipt } from './upgrade-receipt'
@@ -73,8 +73,8 @@ export function applyBookUpgrade(root: string, options: BookUpgradeContext & { r
       const receipt = makeUpgradeReceipt(root, options.bookId, id, plan.baseHead, plan.changes, current.inventoryAfter, plan.effects)
       validateContext(options)
       try {
-        writeBatchAtomic(root, [...plan.changes.map(change => ({ relPath: change.relPath, content: change.after })),
-          { relPath: upgradeReceiptPath(id), content: serializeUpgradeReceipt(receipt) }], { provenance })
+        runBookUpgradeTransaction(root, [...plan.changes.map(change => ({ relPath: change.relPath, content: change.after })),
+          { relPath: upgradeReceiptPath(id), content: serializeUpgradeReceipt(receipt) }], { provenance }, isUnsignedUpgradeFinal)
       } catch (error) {
         // A committed marker can survive a failed fsync/cleanup. Never guess a rollback.
         return failure(`维护事务未确认完成：${errorText(error)}。按操作编号核对续办；原证据保留`, id, 'UPGRADE_TRANSACTION_INCOMPLETE')

@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { diagnoseBookRuntime, writeBatchAtomic, writeFileAtomic } from '../src'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function book(): string {
@@ -11,7 +12,7 @@ function book(): string {
   fs.mkdirSync(path.join(root, '.webnovel'))
   return root
 }
-afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
+afterEach(() => { for (const root of roots.splice(0)) removeFixtureSync(root) })
 function message(fn: () => unknown): string {
   try { fn() } catch (error) { return error instanceof Error ? error.message : String(error) }
   return ''

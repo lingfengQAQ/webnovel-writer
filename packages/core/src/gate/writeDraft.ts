@@ -7,6 +7,7 @@
 
 import { listChapters, canonicalizeChapterKeys, normalizeChapterName, scanChapter, type ChapterKey } from '../derive/scan'
 import { toPosixRel } from './paths'
+import { sealedChapterReason } from '../repo/chapter-seal'
 
 export function isDraftRelPath(relPath: string): boolean {
   const p = toPosixRel(relPath)
@@ -36,12 +37,14 @@ function resolveDraftKey(bookRoot: string, parsed: ChapterKey): ChapterKey {
 }
 
 /**
- * 写稿门槛只剩路径形状一条:解析不出章键的草稿路径拒绝(推导不可见),
+ * 已定稿工件只读；未定稿章节中解析不出章键的草稿路径拒绝(推导不可见)，
  * 其余一律放行——细纲确认状态与材料包状态经 reportDraftReadiness 如实呈报。
  */
 export function gateWriteDraft(bookRoot: string, relPath: string):
   | { readonly allow: true }
   | { readonly allow: false; readonly reason: string } {
+  const sealed = sealedChapterReason(bookRoot, [relPath])
+  if (sealed) return { allow: false, reason: sealed }
   if (!isDraftRelPath(relPath)) return { allow: true }
   const parsed = parseDraftChapterKey(relPath)
   if (!parsed) return { allow: false, reason: '草稿路径无法解析章节键，拒绝写入(路径形状校验)' }

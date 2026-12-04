@@ -25,7 +25,8 @@ import {
 import { createRequestId, type EditorRequests } from './requests'
 import { isOwnSaveEcho } from './sync'
 import type { SaveToastSource } from './save-toast'
-import { ContextMenu, type MenuSection } from './Menu'
+import type { MenuSection } from './Menu'
+import { DraftReviewMenu } from './DraftReviewMenu'
 import { DEFAULT_TYPOGRAPHY, FindPanel, OutlinePanel, TypePanel, TYPE_LIMITS, type Typography } from './panels'
 import { TooltipLayer } from './Tooltip'
 
@@ -113,6 +114,7 @@ export function FocusEditor({ identity, buffer, store, sessionId, bufferKey, mem
   const [showChanges, setShowChanges] = useState(false)
   const [compareDisk, setCompareDisk] = useState(false)
   const [confirmLoad, setConfirmLoad] = useState(false)
+  const [reviewConfirmation, setReviewConfirmation] = useState<string>()
   const [prompt, setPrompt] = useState<{ from: number; to: number; mode: 'edit' | 'continue' } | null>(null)
   const [promptText, setPromptText] = useState('')
   const [comment, setComment] = useState<string | null>(null)
@@ -140,15 +142,15 @@ export function FocusEditor({ identity, buffer, store, sessionId, bufferKey, mem
   const dirty = buffer.text !== buffer.document.body || !!buffer.attempt
   const asking = useRef<string | null>(null)
 
-  function save() {
+  function save(submitForReview = false) {
     const current = viewRef.current
     if (!current || bufferRef.current.document.readOnly || bufferRef.current.saving) return
-    if (current.state.doc.toString() === bufferRef.current.document.body && !bufferRef.current.attempt) {
+    if (!submitForReview && current.state.doc.toString() === bufferRef.current.document.body && !bufferRef.current.attempt) {
       pushToast('没有需要保存的改动')
       return
     }
     const accepted = requests.unsent(identity, current.state)
-    void store.save(sessionId, bufferKey, accepted)
+    void store.save(sessionId, bufferKey, accepted, submitForReview)
   }
   async function ask(intent: Intent, instruction?: string, range?: { from: number; to: number }) {
     const current = viewRef.current
@@ -455,6 +457,8 @@ export function FocusEditor({ identity, buffer, store, sessionId, bufferKey, mem
       operationId: saved.operationId,
       changed: saved.changed,
       previousPath: saved.previousPath,
+      draftBadge: saved.document.badge,
+      pendingDraftPath: saved.pendingDraftPath,
       path: saved.document.ref.path,
       commit: saved.commit,
       notification: saved.notification,
@@ -581,6 +585,11 @@ export function FocusEditor({ identity, buffer, store, sessionId, bufferKey, mem
       else if (action === 'comment-open') setComment(current => current === id ? null : id)
     }}>
     <TooltipLayer />
+    {!readOnly && buffer.document.badge === '备选稿' && reviewConfirmation === identity + buffer.document.hash && <div className="ed-attention-row" role="group" aria-label="确认送审">
+      <span className="ed-attention-text">{buffer.document.reviewRisks?.length ? `请逐项核对保真风险：${buffer.document.reviewRisks.join('；')}。` : ''}确认后，审读和备包将使用此稿。已有待审稿会降为草稿。</span>
+      <Tool icon={IconCheck} tip="已核对，送审此稿" disabled={buffer.saving || !!buffer.attempt || !!buffer.disk} onClick={() => { setReviewConfirmation(undefined); save(true) }} />
+      <Tool icon={IconClose} tip="取消送审" onClick={() => setReviewConfirmation(undefined)} />
+    </div>}
     {buffer.location && buffer.location.from < 0 ? <section className="ed-source-fields" aria-label="来源字段">
       <strong>来源字段 · 第 {buffer.location.startLine}–{buffer.location.endLine} 行</strong>
       <pre className="ed-source-quote">{buffer.location.quote}</pre>
@@ -680,7 +689,9 @@ export function FocusEditor({ identity, buffer, store, sessionId, bufferKey, mem
         <Tool icon={IconCheck} tip="知道了，移除批注" onClick={() => { viewRef.current?.dispatch({ effects: removeItems.of([openComment.id]) }); setComment(null) }} />
       </div>
     </Anchored>}
-    {menu && <ContextMenu x={menu.x} y={menu.y} bounds={bounds} sections={sections} header={header}
+    {menu && <DraftReviewMenu x={menu.x} y={menu.y} bounds={bounds} sections={sections} header={header}
+      sessionId={sessionId} candidate={!readOnly && buffer.document.badge === '备选稿' ? { ref: buffer.document.ref, hash: buffer.document.hash } : undefined}
+      refresh={store.get(sessionId).refresh} busy={!!buffer.saving || !!buffer.attempt || !!buffer.disk} confirm={() => setReviewConfirmation(identity + buffer.document.hash)}
       onClose={refocus => { setMenu(null); if (refocus) viewRef.current?.focus() }} />}
     {menu && <div className="ed-scrim" onMouseDown={event => { event.preventDefault(); setMenu(null); viewRef.current?.focus() }} onContextMenu={event => { event.preventDefault(); setMenu(null) }} />}
     {view && (panel === 'find' || panel === 'replace') && <FindPanel view={view} replace={panel === 'replace'} tick={tick} writable={!readOnly} onClose={() => setPanel(null)} />}

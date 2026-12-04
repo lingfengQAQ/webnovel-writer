@@ -8,14 +8,6 @@ on:
       - 'packages/bundle/package.json'
       - 'dsh-baseline.json'
       - '.github/workflows/v8-pages.yml'
-  pull_request:
-    branches: [v8]
-    paths:
-      - 'docs/user/**'
-      - 'site/**'
-      - 'packages/bundle/package.json'
-      - 'dsh-baseline.json'
-      - '.github/workflows/v8-pages.yml'
 permissions:
   contents: read
 concurrency:
@@ -35,7 +27,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.15.0'
+          node-version: '24.21.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node site/build.mjs --strict

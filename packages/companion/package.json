@@ -1,6 +1,6 @@
 {
   "name": "@linfengqaqtat/dsh-scriptor-companion",
-  "version": "8.4.2",
+  "version": "8.4.3",
   "homepage": "https://lingfengqaq.github.io/webnovel-writer/",
   "description": "鲸鱼娘桌宠：DSH 窗口内的写作陪伴",
   "type": "module",
@@ -58,7 +58,7 @@
     "typescript": "^5.5.0"
   },
   "engines": {
-    "node": ">=24.9.0",
+    "node": ">=24.21.0",
     "dsh": ">=0.2.2-rc.1 <0.3.0-0"
   },
   "license": "GPL-3.0-only",

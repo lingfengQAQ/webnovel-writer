@@ -9,7 +9,7 @@ import { parseDocument } from '../repo/frontmatter'
 import { MACHINE_SCHEMA_VERSION, parseMachineJson } from '../repo/schema'
 import { isWindowEntryReady } from './states'
 import { draftHashOf, reviewInputFingerprintOf, reviewRecordHashOf, storedDisposition } from '../evidence/record'
-import { chapterNo } from '../repo/paths'
+import { chapterNo, normalizeChapterName } from '../repo/paths'
 import { materialReviewIdentity } from '../assembly/read'
 import { isDraftMarkdownFile } from '../repo/drafts'
 import { chapterLengthIdentity, readChapterLength } from '../design/chapter-length'
@@ -244,12 +244,7 @@ export function listChapters(root: string): ReadonlyArray<ChapterKey> {
  * 章名归一(仅用于分组,不改变原章名):全角括号折算半角、去空白。
  * 归一后仍不同的章名是两章,绝不静默合并。
  */
-export function normalizeChapterName(章名: string): string {
-  return 章名
-    .replace(/（/g, '(')
-    .replace(/）/g, ')')
-    .replace(/\s+/g, '')
-}
+export { normalizeChapterName }
 
 /**
  * 幻影章键归并:按 (卷, 归一章名) 分组,组内存在 章号>0 的键(真源侧权威)即丢弃该组全部 章:0 键;

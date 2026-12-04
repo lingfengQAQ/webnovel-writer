@@ -32,7 +32,13 @@ function outlineBody(chapter: number): string {
   ].join('\n')
 }
 
-export function makeFixtureBook(root: string, chapters: number, opts?: { readonly 每卷章数?: number }): void {
+export function writeFixtureOutline(root: string, volume: number, chapter: number): void {
+  const file = path.join(root, paths.确认细纲(volume, chapter, `章${chapter}`))
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, serializeDocument({ 状态: '已确认', 版本: 1, 来源引用: ['作品契约/契约.md@1', '世界书/人物档案/主角.md@1'] }, outlineBody(chapter)))
+}
+
+export function makeFixtureBook(root: string, chapters: number, opts?: { readonly 每卷章数?: number; readonly 在写章?: readonly number[] }): void {
   const perVolume = opts?.每卷章数 ?? 50
   seedMinDesign(root)
   // 主角条目写实(细纲来源引用点名 → 世界书切片为公共段)
@@ -65,14 +71,10 @@ export function makeFixtureBook(root: string, chapters: number, opts?: { readonl
     const 章名 = `章${i}`
     const recent = i > chapters - 10
     const ensure = (rel: string): void => fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
-    ensure(paths.确认细纲(卷, i, 章名))
+    writeFixtureOutline(root, 卷, i)
+    if (opts?.在写章?.includes(i)) continue
     ensure(paths.定稿章(卷, i, 章名))
     ensure(paths.章摘要(卷, i, 章名))
-    fs.writeFileSync(
-      path.join(root, paths.确认细纲(卷, i, 章名)),
-      serializeDocument({ 状态: '已确认', 版本: 1, 来源引用: ['作品契约/契约.md@1', '世界书/人物档案/主角.md@1'] }, outlineBody(i)),
-      'utf-8',
-    )
     const finalBody = `第${i}章正文开头。\n\n${'剧情依细纲推进。'.repeat(60)}\n\n本章收束于城门，主角正要进城。\n`
     fs.writeFileSync(path.join(root, paths.定稿章(卷, i, 章名)), serializeDocument({ 状态: '已定稿', 版本: 1 }, finalBody), 'utf-8')
     fs.writeFileSync(

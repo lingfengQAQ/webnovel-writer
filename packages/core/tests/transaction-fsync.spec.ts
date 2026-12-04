@@ -25,6 +25,7 @@ describe('事务持久化（PR-4）', () => {
   it('目标文件在改名落位之前已经 fsync', async () => {
     const fs = await import('node:fs')
     const { writeBatchAtomic } = await import('../src')
+    const { removeFixtureSync } = await import('./helpers/remove-fixture')
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tx-fsync-'))
     try {
       fs.mkdirSync(path.join(root, '正文'))
@@ -39,13 +40,14 @@ describe('事务持久化（PR-4）', () => {
       if (process.platform !== 'win32') expect(before).toContain(`fsync:${path.join(root, '.webnovel/transactions')}`)
       expect(fs.readFileSync(path.join(root, '正文/a.md'), 'utf8')).toBe('x')
     } finally {
-      fs.rmSync(root, { recursive: true, force: true })
+      removeFixtureSync(root)
     }
   })
 
   it('备份 fsync 失败时不得发布新目标', async () => {
     const fs = await import('node:fs')
     const { writeBatchAtomic } = await import('../src')
+    const { removeFixtureSync } = await import('./helpers/remove-fixture')
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tx-fsync-error-'))
     try {
       fs.writeFileSync(path.join(root, 'a.md'), 'old')
@@ -54,6 +56,6 @@ describe('事务持久化（PR-4）', () => {
       expect(() => writeBatchAtomic(root, [{ relPath: 'a.md', content: 'new' }])).toThrow('backup fsync failed')
       expect(calls).not.toContain('rename:a.md')
       expect(fs.readFileSync(path.join(root, 'a.md'), 'utf8')).toBe('old')
-    } finally { fault.backup = false; fs.rmSync(root, { recursive: true, force: true }) }
+    } finally { fault.backup = false; removeFixtureSync(root) }
   })
 })

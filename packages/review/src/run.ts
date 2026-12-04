@@ -274,17 +274,21 @@ function ingestFindingsLocked(
   模块名: string,
   rawFindings: readonly unknown[],
   expectedFingerprint?: string,
-): { readonly ok: boolean; readonly reason?: string; readonly record: ReviewRecord | null; readonly 待回写模块?: readonly string[] } {
+  mode: '整批替换' | '追加' = '整批替换',
+): { readonly ok: boolean; readonly reason?: string; readonly record: ReviewRecord | null; readonly 待回写模块?: readonly string[]; readonly 发现项编号?: readonly string[] } {
   registerDefaultChecks()
   const check = getCheck(模块名)
   if (check === undefined) {
     return { ok: false, reason: `未注册的审读模块:${模块名}`, record: null }
   }
   const authorOpinion = check.执行形态 === '作者'
+  if (mode === '追加' && !authorOpinion) return { ok: false, reason: '只有作者意见允许追加，自动模块仍须整批回写', record: null }
   if (!authorOpinion && (typeof expectedFingerprint !== 'string' || expectedFingerprint.trim() === '')) {
     return { ok: false, reason: '自动审读结果必须携带审读指纹：每个模块回写均需提供实际审读输入的指纹，请重新运行审核', record: null }
   }
-  const existing = loadReviewRecord(bookRoot, key) ?? emptyReviewRecord()
+  const previous = loadReviewRecord(bookRoot, key)
+  if (mode === '追加' && !previous) return { ok: false, reason: '无审核记录，不能追加作者意见', record: null }
+  const existing = previous ?? emptyReviewRecord()
 
   const inputIdentity = reviewInput(bookRoot, key, existing.方案)
   if (inputIdentity === null) return { ok: false, reason: '无唯一待审稿，拒绝回写可能属于旧稿的结果', record: null }
@@ -305,7 +309,10 @@ function ingestFindingsLocked(
 
   const 旧处置 = dispositionMap(existing)
 
-  const findings: Finding[] = []
+  const findings: Finding[] = mode === '追加' ? existing.问题.filter(item => item.模块名 === 模块名) : []
+  const identities = new Map(findings.map(item => [findingIdentity(item), item.发现项编号]))
+  const used = new Set(findings.map(item => item.发现项编号))
+  const receivedIds: string[] = []
   let n = 1
   for (const raw of rawFindings) {
     if (raw !== null && typeof raw === 'object') {
@@ -317,7 +324,13 @@ function ingestFindingsLocked(
     const f = normalizeFinding(raw)
     if (f === null) continue
     const withModule: Finding = { ...f, 模块名, 审核编号: reviewId(key) }
-    const numbered: Finding = { ...withModule, 发现项编号: findingId(withModule.审核编号, 模块名, n++) }
+    const identity = findingIdentity(withModule)
+    const priorId = mode === '追加' ? identities.get(identity) : undefined
+    if (priorId !== undefined) { receivedIds.push(priorId); continue }
+    let id = findingId(withModule.审核编号, 模块名, n++)
+    while (used.has(id)) id = findingId(withModule.审核编号, 模块名, n++)
+    used.add(id); identities.set(identity, id); receivedIds.push(id)
+    const numbered: Finding = { ...withModule, 发现项编号: id }
     findings.push(inheritDisposition(numbered, 旧处置))
   }
 
@@ -344,7 +357,7 @@ function ingestFindingsLocked(
     待继承处置: remainingDispositions(existing, resetting, new Set([模块名])),
   }
   writeReviewRecord(bookRoot, key, record)
-  return { ok: true, record, 待回写模块 }
+  return { ok: true, record, 待回写模块, 发现项编号: receivedIds }
 }
 
 export const ingestFindings = bookWriter(ingestFindingsLocked)
@@ -371,7 +384,7 @@ function recordAuthorFindingLocked(
     ...(input.修改建议 === undefined ? {} : { 修改建议: input.修改建议 }),
     建议返回节点: '改稿',
   }
-  const r = ingestFindings(bookRoot, key, 作者意见模块名, [raw])
+  const r = ingestFindingsLocked(bookRoot, key, 作者意见模块名, [raw], undefined, '追加')
   if (!r.ok) return { ok: false, reason: r.reason ?? '作者意见回写失败' }
   return { ok: true }
 }

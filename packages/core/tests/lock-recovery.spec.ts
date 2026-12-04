@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { writeFileAtomic } from '../src/repo/atomic'
 import { BookLockError, LOCK_STALE_MS } from '../src/repo/lock'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 const children: ChildProcess[] = []
@@ -37,7 +38,7 @@ function holder(lock: string, holdMs: number): Promise<ChildProcess> {
 
 afterEach(() => {
   for (const child of children.splice(0)) child.kill()
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+  for (const root of roots.splice(0)) removeFixtureSync(root)
 })
 
 describe('书仓锁自愈（PR-3）', () => {

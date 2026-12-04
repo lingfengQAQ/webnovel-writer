@@ -18,6 +18,9 @@ import { removeSync } from '../src/repo/remove'
 import { inspectChapterOpening } from '../src/maintenance/opening'
 import { inspectBookDocuments } from '../src/maintenance/inspection'
 import { previewBookUpgrade } from '../src/maintenance/upgrade-plan'
+import { documentHash, saveAuthorDocument } from '../src/revise/document'
+import { decidePreExecute } from '../src/gate/preExecute'
+import { writeBatchAtomic } from '../src/repo/atomic'
 
 const temporary = fs.realpathSync.native(os.tmpdir())
 const roots: string[] = []
@@ -127,6 +130,37 @@ afterEach(() => {
 })
 
 describe('archive retention versus new work at chapter opening', { timeout: 120000 }, () => {
+  it('refuses editor, native, batch and preparation writes after finalization without changing the archive', () => {
+    const root = book()
+    archive(root)
+    const before = snapshot(root)
+    const original = fs.readFileSync(path.join(root, source), 'utf8')
+    expect(() => saveAuthorDocument(root, { path: source, expectedHash: documentHash(original), body: '修改来源稿' })).toThrow(/留档|已定稿/)
+    const pack = paths.待定稿包目录(key.卷, key.章名)
+    for (const target of [source, staging, `${draftDirectory}/稿9.md`, `${pack}/清单.json`, paths.审核记录(1, key.章名),
+      `${paths.草稿目录(1, '渡 口')}/稿9.md`, `${paths.材料包目录(1, key.章名)}/清单.json`]) {
+      expect(decidePreExecute(root, { name: 'write', arguments: { file_path: path.join(root, target) } })).toMatchObject({ kind: 'deny' })
+    }
+    const first = '草稿区/批次/不可部分写入.md'
+    expect(() => writeBatchAtomic(root, [{ relPath: first, content: '第一项' }, { relPath: source, content: '第二项' }])).toThrow(/留档/)
+    expect(preparePack(root, { ...key, 章: 9 }, { 章摘要: '不能改写已归档的备包' })).toMatchObject({ ok: false, dir: pack })
+    expect(fs.readFileSync(path.join(root, source), 'utf8')).toBe(original)
+    expect(fs.existsSync(path.join(root, first))).toBe(false)
+    const after = snapshot(root)
+    for (const [file, hash] of Object.entries(before).filter(([file]) => file.startsWith('草稿区/') || file.startsWith('定稿/'))) expect(after[file], file).toBe(hash)
+    healthy(root)
+    for (const directory of [paths.草稿目录(1, '后续'), paths.草稿目录(2, key.章名)]) {
+      expect(decidePreExecute(root, { name: 'write', arguments: { file_path: path.join(root, directory, '稿1.md') } })).toMatchObject({ kind: 'allow' })
+    }
+    const alias = path.join(root, '草稿区', '别名')
+    fs.symlinkSync(path.join(root, draftDirectory), alias, process.platform === 'win32' ? 'junction' : 'dir')
+    try {
+      expect(() => writeBatchAtomic(root, [{ relPath: '草稿区/别名/稿9.md', content: '别名写入' }])).toThrow(/留档/)
+      expect(fs.existsSync(path.join(alias, '稿9.md'))).toBe(false)
+    } finally { fs.unlinkSync(alias) }
+    fs.unlinkSync(path.join(root, finalized))
+    expect(() => writeBatchAtomic(root, [{ relPath: source, content: '原收据仍在' }])).toThrow(/留档/)
+  })
   it.each(['staging', 'risk'] as const)('accepts %s present before preparation, while preserving its original bytes', kind => {
     const root = book(), relative = addRetained(root, kind)
     const original = fs.readFileSync(path.join(root, relative))

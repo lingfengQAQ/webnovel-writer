@@ -12,6 +12,7 @@ import {
   writeFileAtomic,
 } from '../src/index'
 import { removeSync } from '../src/repo/remove'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 
@@ -25,7 +26,7 @@ function mkBook(): string {
   return root
 }
 
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 describe('故事账本当前态与对账', () => {
   it('同名账本条目按文件顺序归并为当前态', () => {

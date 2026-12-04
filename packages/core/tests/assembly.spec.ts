@@ -22,6 +22,7 @@ import { sectionFileName } from '../src/assembly/sections'
 import { paths } from '../src/repo/paths'
 import { MACHINE_SCHEMA_VERSION, parseMachineJson } from '../src/repo/schema'
 import { removeSync } from '../src/repo/remove'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkBook(): string {
@@ -30,7 +31,7 @@ function mkBook(): string {
   seedMinDesign(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 const key = { 卷: 1, 章: 1, 章名: '开篇任务' } as const
 const refs = ['作品契约/契约.md@1', '世界书/人物档案/主角.md@1'] as const

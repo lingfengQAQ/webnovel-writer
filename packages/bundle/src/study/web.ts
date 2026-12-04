@@ -28,7 +28,7 @@ export interface StudyWebRuntime {
 }
 
 export const STUDY_API_PATH = '/api/webnovel/study/'
-const METHODS = ['shelf', 'tree', 'read', 'resolve', 'search', 'chapters', 'graph', 'graph-view', 'graph-preview', 'graph-control', 'book-inspection', 'workflow', 'save', 'notify', 'retry-commit', 'index-status', 'index-control', 'ask', 'ask-cancel', 'suggestions']
+const METHODS = ['shelf', 'tree', 'read', 'draft-review-status', 'resolve', 'search', 'chapters', 'graph', 'graph-view', 'graph-preview', 'graph-control', 'book-inspection', 'workflow', 'save', 'notify', 'retry-commit', 'index-status', 'index-control', 'ask', 'ask-cancel', 'suggestions']
 
 function graphReaderRequest(input: Record<string, unknown>): GraphReaderRequest {
   const result: Record<string, unknown> = {}
@@ -250,6 +250,7 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
         case 'shelf': value = service.shelf(); break
         case 'tree': value = service.tree(refOf(input)); break
         case 'read': value = service.read(refOf(input)); break
+        case 'draft-review-status': value = service.draftReviewStatus(refOf(input), stringOf(input, 'hash')); break
         case 'resolve': value = service.resolve(stringOf(input, 'path')); break
         case 'search': value = service.search(stringOf(input, 'query')); break
         case 'chapters': value = service.chapters(stringOf(input, 'space')); break
@@ -271,7 +272,8 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
           const ref = refOf(input)
           const current = service.read(ref).ref
           const accepted = editorRequests.acceptedFor(agent, acceptedOf(input), current)
-          const saved = service.save(ref, stringOf(input, 'hash'), stringOf(input, 'body'), { sessionId, agentId: agent.id, toolName: 'author-editor' }, stringOf(input, 'operationId'))
+          if (input.submitForReview !== undefined && typeof input.submitForReview !== 'boolean') throw new AuthorDocumentError('invalid-document', '送审必须由作者明确确认')
+          const saved = service.save(ref, stringOf(input, 'hash'), stringOf(input, 'body'), { sessionId, agentId: agent.id, toolName: 'author-editor' }, stringOf(input, 'operationId'), input.submitForReview === true)
           if (saved.previousPath !== saved.document.ref.path) {
             editorRequests.retarget(agent, { space: current.space, path: saved.previousPath }, saved.document.ref)
           }

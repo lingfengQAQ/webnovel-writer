@@ -2,7 +2,7 @@
   "name": "webnovel-writer-v8",
   "private": true,
   "type": "module",
-  "version": "8.4.2",
+  "version": "8.4.3",
   "description": "DSH Scriptor: a long-form fiction writing workspace for DeepSeek Harness",
   "packageManager": "pnpm@11.27.1",
   "scripts": {
@@ -21,11 +21,12 @@
     "check:public": "node scripts/release/check-public-tree.mjs",
     "check:version": "node scripts/release/version.mjs --check",
     "test:release": "node --test scripts/release/tests/*.test.mjs",
+    "test:dev": "node -e \"const fs=require('node:fs');if(fs.existsSync('tools/dev/run-tests.mjs'))import('./tools/dev/run-tests.mjs');else console.log('Private dev tests are omitted from the public export.')\"",
     "release:build": "node scripts/release/build.mjs",
     "release:smoke": "node scripts/release/install-smoke.mjs"
   },
   "engines": {
-    "node": ">=24.9.0"
+    "node": ">=24.21.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

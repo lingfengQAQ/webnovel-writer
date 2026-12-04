@@ -4,12 +4,13 @@ import { diffLines } from 'diff'
 import {
   AuthorDocumentError, authorDocumentPath, authorReadOnlyReason, documentHash, saveAuthorDocument, readAuthorSave,
   parseDocument, listChapters, scanChapter, deriveChapterFacts, paths, retryAuthorSaveCommit, withBookWrite,
-  canonicalizePath, isFullyQualifiedPath, findPendingReviewDraft,
+  canonicalizePath, isFullyQualifiedPath, findPendingReviewDraft, isNumberedDraftPath, createChapterSealLookup, draftFidelityRisks,
+  authorDraftEditState, isDraftMarkdownFile, extractVersionFields,
   inspectBookDocuments, type OperationProvenance, type AuthorSaveResult,
 } from '@webnovel/core'
 import { scanBooks } from '../bookshelf'
 import { progressLineOf } from '../status-context'
-import type { ChapterView, FileRef, StudyDocument, StudySave, StudyShelf, TreeEntry } from './types'
+import type { ChapterView, DraftReviewStatus, FileRef, StudyDocument, StudySave, StudyShelf, TreeEntry } from './types'
 import type { IndexBook } from '../indexing/manager'
 import { readStoryGraph } from './graph'
 import { readGraphFile, scanGraphFiles } from './graph-source'
@@ -41,12 +42,11 @@ function textOf(target: string): string {
   }
 }
 
-function fieldLabel(text: string): { badge?: string; version: string | number | null } {
-  const parsed = parseDocument(text)
+function fieldLabel(parsed: ReturnType<typeof parseDocument>, numberedDraft: boolean): { badge?: string; version: string | number | null } {
   if (!parsed.ok) return { badge: '格式异常', version: null }
   const fields = parsed.data.fields
   const badge = fields['角色'] === '待审稿' ? '待审稿'
-    : typeof fields['状态'] === 'string' ? fields['状态']
+    : numberedDraft ? '备选稿' : typeof fields['状态'] === 'string' ? fields['状态']
       : fields['生成模块'] === '作者手改' ? '作者手改' : undefined
   const version = typeof fields['版本'] === 'number' || typeof fields['版本'] === 'string' ? fields['版本'] : null
   return { badge, version }
@@ -172,6 +172,7 @@ export class StudyService {
   private treeAt(source: { root: string }, ref: FileRef): readonly TreeEntry[] {
     const directory = authorDocumentPath(source.root, ref.path, true)
     if (!fs.existsSync(directory) || !fs.statSync(directory).isDirectory()) throw new AuthorDocumentError('not-found', '目录不存在')
+    const seal = ref.space === 'shared' ? undefined : createChapterSealLookup(source.root)
     return fs.readdirSync(directory, { withFileTypes: true })
       .filter(entry => !entry.name.startsWith('.') && entry.name !== 'node_modules')
       .map(entry => {
@@ -181,8 +182,9 @@ export class StudyService {
           const target = authorDocumentPath(source.root, relative)
           const info = fs.statSync(target)
           if (!info.isDirectory() && !info.isFile()) return { ...item, error: '不支持的文件类型' }
-          const badge = info.isFile() && entry.name.endsWith('.md') && info.size <= MAX_DOCUMENT_BYTES
-            ? fieldLabel(textOf(target)).badge : undefined
+          const draft = ref.space !== 'shared' && isNumberedDraftPath(relative)
+          const badge = seal?.(relative) ? '已留档' : info.isFile() && (draft || entry.name.endsWith('.md')) && info.size <= MAX_DOCUMENT_BYTES
+            ? fieldLabel(parseDocument(textOf(target)), draft).badge : undefined
           return { ...item, absolutePath: target, directory: info.isDirectory(), ...(badge ? { badge } : {}) }
         } catch (error) {
           return { ...item, error: error instanceof Error ? error.message : '无法访问' }
@@ -197,19 +199,47 @@ export class StudyService {
   }
 
   read(ref: FileRef): StudyDocument {
-    const source = this.source(ref.space)
+    return this.readAt(this.source(ref.space), ref)
+  }
+
+  private readAt(source: { root: string; owner: string }, ref: FileRef): StudyDocument {
     const absolutePath = authorDocumentPath(source.root, ref.path)
     ref = { ...ref, path: path.relative(canonicalizePath(source.root), absolutePath).split(path.sep).join('/') }
     const text = textOf(absolutePath)
     const parsed = parseDocument(text)
-    const metadata = fieldLabel(text)
-    const readOnly = parsed.ok ? authorReadOnlyReason(ref.path, ref.space === 'shared') : '文档格式异常，只读'
+    const draft = ref.space !== 'shared' && isNumberedDraftPath(ref.path)
+    const metadata = fieldLabel(parsed, draft)
+    const sealed = ref.space === 'shared' ? undefined : createChapterSealLookup(source.root)(ref.path)
+    const readOnly = sealed ?? (parsed.ok ? authorReadOnlyReason(ref.path, ref.space === 'shared') : '文档格式异常，只读')
     return {
       ref, owner: source.owner, name: path.basename(ref.path), absolutePath,
       body: parsed.ok ? parsed.data.body : text, hash: documentHash(text),
       ...(parsed.ok ? { prefix: text.replace(/\r\n/g, '\n').slice(0, text.replace(/\r\n/g, '\n').length - parsed.data.body.length) } : {}),
-      ...metadata, ...(readOnly ? { readOnly } : {}),
+      ...metadata, ...(draft && parsed.ok ? {
+        reviewRisks: draftFidelityRisks(parsed.data.fields),
+      } : {}), ...(sealed ? { badge: '已留档' } : {}), ...(readOnly ? { readOnly } : {}),
     }
+  }
+
+  draftReviewStatus(ref: FileRef, expectedHash: string): DraftReviewStatus {
+    const source = this.source(ref.space)
+    const document = this.readAt(source, ref)
+    if (document.readOnly) return { eligible: false, reason: document.readOnly }
+    if (document.hash !== expectedHash) return { eligible: false, reason: '稿件已变化，请先核对磁盘版本' }
+    if (ref.space === 'shared' || !isNumberedDraftPath(document.ref.path) || document.badge !== '备选稿') {
+      return { eligible: false, reason: '只有备选稿可以从这里送审' }
+    }
+    const directory = path.posix.dirname(document.ref.path)
+    const chapter = /^卷(\d+)-(.+)$/.exec(path.posix.basename(directory))
+    if (!chapter || paths.草稿目录(Number(chapter[1]), chapter[2]!) !== directory) return { eligible: false, reason: '不能确定草稿所属章节' }
+    const peers = fs.readdirSync(authorDocumentPath(source.root, directory)).filter(file => file !== document.name && isDraftMarkdownFile(file)).map(file => {
+      const relPath = path.posix.join(directory, file)
+      const parsed = parseDocument(textOf(authorDocumentPath(source.root, relPath)))
+      const fields = parsed.ok ? parsed.data.fields : {}
+      return { relPath, 角色: typeof fields['角色'] === 'string' ? fields['角色'] : null, 版本: extractVersionFields(fields).版本 }
+    })
+    const state = authorDraftEditState(peers, document.ref.path, typeof document.version === 'number' ? document.version : null, false)
+    return state.conflict ? { eligible: false, reason: state.conflict } : { eligible: true }
   }
 
   resolve(absolutePath: string): StudyDocument | null {
@@ -259,21 +289,25 @@ export class StudyService {
   }
 
   private saveView(ref: FileRef, result: AuthorSaveResult): Omit<StudySave, 'notification' | 'notificationError'> {
+    const document = this.read({ ...ref, path: result.path })
+    const pending = result.pendingDraftPath
+    const downstream = pending ? `保存时供审读和备包使用的稿件：${pending}。` : pending === null ? '保存时没有待审稿。' : ''
     return {
       operationId: result.operationId,
-      document: this.read({ ...ref, path: result.path }), changed: result.changed, previousPath: result.previousPath,
+      document, changed: result.changed, previousPath: result.previousPath,
+      ...(pending === undefined ? {} : { pendingDraftPath: pending }),
       changes: result.changed ? diffLines(result.previousBody, result.body).filter(part => part.added || part.removed)
         .map(part => ({ value: part.value, ...(part.added ? { added: true } : {}), ...(part.removed ? { removed: true } : {}) })) : [],
       commit: result.commit ? result.commit.ok ? 'saved' : 'failed' : 'not-required',
       ...(result.commit && !result.commit.ok ? { commitError: result.commit.reason } : {}),
-      route: routeForDocument(ref),
+      route: document.badge === '备选稿' ? `已保存为备选稿，未替换待审稿。${downstream}要审读这一版，请在编辑器中明确送审。` : routeForDocument(ref),
     }
   }
 
-  save(ref: FileRef, expectedHash: string, body: string, provenance: OperationProvenance, operationId?: string): Omit<StudySave, 'notification' | 'notificationError'> {
+  save(ref: FileRef, expectedHash: string, body: string, provenance: OperationProvenance, operationId?: string, submitForReview = false): Omit<StudySave, 'notification' | 'notificationError'> {
     if (Buffer.byteLength(body, 'utf8') > MAX_DOCUMENT_BYTES) throw new AuthorDocumentError('invalid-document', '正文超过 4 MiB，未保存')
     const source = this.source(ref.space)
-    const result = saveAuthorDocument(source.root, { path: ref.path, expectedHash, body, shared: ref.space === 'shared', provenance, operationId })
+    const result = saveAuthorDocument(source.root, { path: ref.path, expectedHash, body, shared: ref.space === 'shared', provenance, operationId, submitForReview })
     return this.saveView(ref, result)
   }
 

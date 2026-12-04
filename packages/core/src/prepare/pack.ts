@@ -7,6 +7,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type { ChapterKey } from '../derive/scan'
 import { writeBatchAtomic, type FileOp } from '../repo/atomic'
+import { sealedChapterReason } from '../repo/chapter-seal'
 import { parseDocument, serializeDocument } from '../repo/frontmatter'
 import { paths } from '../repo/paths'
 import { MACHINE_SCHEMA_VERSION, serializeMachineJson } from '../repo/schema'
@@ -116,6 +117,8 @@ function reconciliationSections(bookRoot: string, volume: number): { readonly �
 /** 组装待定稿包(R21 切割):纯算零写盘,返回精确写盘载荷;无唯一待审稿或校验失败则不产文件。 */
 export function computePack(bookRoot: string, key: ChapterKey, 沉淀候选?: 沉淀候选): ComputedPack {
   const dir = paths.待定稿包目录(key.卷, key.章名)
+  const sealed = sealedChapterReason(bookRoot, [dir])
+  if (sealed) return { ok: false, dir, reason: sealed }
   const pendingCount = countPendingReviewDrafts(bookRoot, key)
   const pending = findPendingReviewDraft(bookRoot, key)
   if (pendingCount > 1) return { ok: false, dir, reason: `待审稿不唯一：${pendingCount}份` }

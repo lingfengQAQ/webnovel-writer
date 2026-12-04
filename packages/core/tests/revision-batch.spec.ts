@@ -12,6 +12,7 @@ import {
   writeCandidate,
 } from '../src/index'
 import { ingestFindings, registerDefaultChecks, resetChecks, runReview } from '@webnovel/review'
+import { removeFixtureSync } from './helpers/remove-fixture'
 
 const roots: string[] = []
 function mkDir(prefix: string): string {
@@ -19,7 +20,7 @@ function mkDir(prefix: string): string {
   roots.push(dir)
   return dir
 }
-afterAll(() => { for (const root of roots) { try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
+afterAll(() => { for (const root of roots) { try { removeFixtureSync(root) } catch { /* Windows 句柄延迟释放，%TEMP% 残留无害 */ } } })
 
 const key = { 卷: 1, 章: 1, 章名: '开篇任务' } as const
 const HARD = '开场必须点名主角现身'

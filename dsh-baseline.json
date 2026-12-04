@@ -37,15 +37,15 @@
   "registry": {
     "version": "0.2.2-rc.5",
     "sessionFormat": 4,
-    "checkedAt": "2026-11-19",
+    "checkedAt": "2026-12-04",
     "sourceVersionPublished": true,
-    "sourceDistTag": "next",
-    "distTags": { "latest": "0.2.2-rc.1", "next": "0.2.2-rc.5" }
+    "sourceDistTag": "latest",
+    "distTags": { "latest": "0.2.2-rc.5", "next": "0.2.2-rc.5", "alpha": "0.2.3-alpha.3" }
   },
   "compatibility": {
     "range": ">=0.2.2-rc.1 <0.3.0-0",
     "minimum": "0.2.2-rc.1",
-    "nodeRange": ">=24.9.0",
+    "nodeRange": ">=24.21.0",
     "policy": "Allow compatible releases in the 0.2 series from the validated minimum; retest each adopted baseline.",
     "testedVersions": [
       "0.2.2-rc.1",

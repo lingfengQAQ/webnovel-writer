@@ -28,6 +28,7 @@ function writeSettlementDecisionLocked(
   }
   const parsed = parseMachineJson(text, MACHINE_SCHEMA_VERSION)
   if (!parsed.ok) return { ok: false, reason: `清单解析失败：${parsed.detail}` }
+  if (parsed.data.裁决 === 裁决) return { ok: true }
   try {
     writeFileAtomic(bookRoot, rel, serializeMachineJson({ ...parsed.data, 裁决 }, MACHINE_SCHEMA_VERSION))
     return { ok: true }

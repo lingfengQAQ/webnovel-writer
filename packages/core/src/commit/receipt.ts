@@ -12,8 +12,9 @@ import { paths } from '../repo/paths'
 import { parseDocument } from '../repo/frontmatter'
 import { assertDraftRetentionAnchor, assertDraftRetentionBinding, parseDraftRetention, type DraftRetentionManifest } from '../repo/draft-retention'
 import { addDraftRetentionAnchor } from '../repo/retention-anchor'
+import { ARCHIVE_RECEIPT_DIR, packageReceiptScope } from '../repo/chapter-seal'
 
-export const ARCHIVE_RECEIPT_DIR = '草稿区/.archive-receipts'
+export { ARCHIVE_RECEIPT_DIR }
 const HASH = /^[a-f0-9]{64}$/
 const OBJECT = /^[a-f0-9]{40,64}$/
 
@@ -140,7 +141,8 @@ export function archiveScope(root: string, packageAbs: string | null, mode: 'ch'
   if (packageIdentity !== null && (!packageIdentity || packageIdentity.split('/').includes('..') || path.isAbsolute(packageIdentity))) {
     throw new Error('待定稿包必须位于书仓内')
   }
-  return contentHash(JSON.stringify({ mode, package: packageIdentity, targets: packageIdentity === null ? [...targets].sort() : undefined }))
+  if (packageIdentity !== null) return packageReceiptScope(packageIdentity, mode)
+  return contentHash(JSON.stringify({ mode, package: null, targets: [...targets].sort() }))
 }
 
 function validateRetentionReceipt(receipt: DraftRetentionReceipt): void {

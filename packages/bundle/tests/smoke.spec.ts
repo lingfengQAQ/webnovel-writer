@@ -1,11 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { apply, currentWorkspaceRoot, name, registerWorkspaceRoot, resetWorkspaceRoot } from '../src/index';
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
+
+const roots: string[] = []
+afterAll(() => {
+  resetWorkspaceRoot()
+  for (const r of roots) removeFixtureSync(r)
+})
 
 function makeWorkspace(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-bundle-'))
+  roots.push(dir)
   const book = path.join(dir, '星辰')
   fs.mkdirSync(path.join(book, '作品契约'), { recursive: true })
   fs.writeFileSync(path.join(book, '作品契约', '契约.md'), '---\n书id: xingchen-001\n---\n正文\n', 'utf8')
@@ -15,14 +23,6 @@ function makeWorkspace(): string {
 describe('包冒烟', () => {
   it('可导入', () => {
     expect(name).toBe('webnovel-bundle');
-  });
-
-  it('无 tools 表面仍加载', () => {
-    const logs: string[] = []
-    expect(() => apply({
-      logger: { info: (m: string) => { logs.push(m) }, warn: (m: string) => { logs.push(m) } },
-    } as never)).not.toThrow()
-    expect(logs.some((m) => m.includes('工作台插件已加载'))).toBe(true)
   });
 
   it('接线:agent/created 触发 status context 注册与文件门禁挂载', () => {
@@ -49,7 +49,7 @@ describe('包冒烟', () => {
         return undefined
       },
       on: (e) => { agentCtxEvents.push(e) },
-      get: (name: string) => (name === 'agentPresets' ? { serviceFor: () => ({ mode: 'writing' }) } : undefined),
+      get: (name: string) => (name === 'agentPresets' ? { serviceFor: (_agent: unknown, key: string) => (key === 'webnovelWriting' ? { mode: 'writing' as const } : undefined) } : undefined),
     })
     const fakeCtx = makeAgentCtx()
 

@@ -22,7 +22,7 @@ function fakeHost(rows: Record<string, Row>) {
   }
 }
 
-describe('DSH 0.1.7 主会话解析', () => {
+describe('主会话解析', () => {
   it('主会话是 mainView 引用的行，忽略其他引用来源', () => {
     const { host } = fakeHost({
       'session-a': { retainedBy: { sidebar: 2 } },

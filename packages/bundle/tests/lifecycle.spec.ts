@@ -1,20 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { apply, currentWorkspaceRoot, registerWorkspaceRoot, resetWorkspaceRoot } from '../src/index'
 import { NOVEL_TOOL_NAMES } from '../src/novel-tools'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
+
+const roots: string[] = []
+afterAll(() => {
+  resetWorkspaceRoot()
+  for (const r of roots) removeFixtureSync(r)
+})
 
 /** 临时工作范围:一本带契约的书。 */
 function makeWorkspace(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-lifecycle-'))
+  roots.push(dir)
   const book = path.join(dir, '星辰')
   fs.mkdirSync(path.join(book, '作品契约'), { recursive: true })
   fs.writeFileSync(path.join(book, '作品契约', '契约.md'), '---\n书id: xingchen-001\n---\n正文\n', 'utf8')
   return dir
 }
 
-const writingPresets = { serviceFor: () => ({ mode: 'writing' as const }) }
+const writingPresets = { serviceFor: (_agent: unknown, key: string) => (key === 'webnovelWriting' ? { mode: 'writing' as const } : undefined) }
 
 interface FakeAgentCtx {
   systemPrompt: { context: (c: unknown) => () => void; section: (s: unknown) => () => void }
@@ -60,8 +68,6 @@ function makeAgentCtx(sink: unknown[], released: string[] = [], injected: string
  */
 function makeHost(opts: {
   readonly ready: Record<string, unknown>
-  readonly withInject?: boolean
-  readonly withEffect?: boolean
 }) {
   const injected: Array<{ deps: readonly string[]; run: (scope: unknown) => void }> = []
   const effects: Array<{ label?: string; disposers: Array<() => void> }> = []
@@ -76,17 +82,13 @@ function makeHost(opts: {
       listeners.set(e, arr)
       return () => {}
     },
-  }
-  if (opts.withInject !== false) {
-    host.inject = (deps: readonly string[], run: (scope: unknown) => void) => {
+    inject: (deps: readonly string[], run: (scope: unknown) => void) => {
       injected.push({ deps, run })
       // 依赖全就绪才跑,模拟 cordis「依赖出现即激活」
       if (deps.every((d) => opts.ready[d] !== undefined)) run(host)
       return undefined
-    }
-  }
-  if (opts.withEffect !== false) {
-    host.effect = (execute: () => unknown, label?: string) => {
+    },
+    effect: (execute: () => unknown, label?: string) => {
       const rec: { label?: string; disposers: Array<() => void> } = { label, disposers: [] }
       effects.push(rec)
       const r = execute()
@@ -95,7 +97,7 @@ function makeHost(opts: {
         for (const d of r as Iterable<() => void>) rec.disposers.push(d)
       }
       return () => { for (const d of [...rec.disposers].reverse()) d() }
-    }
+    },
   }
   return { host, injected, effects, listeners }
 }
@@ -151,22 +153,6 @@ describe('B6 依赖反应性(inject 持续契约,非 apply 时刻快照)', () =>
     expect(registered).toContain('novel_create_book')
     expect(registered).toContain('novel_editor_suggest')
     expect(registered).toHaveLength(NOVEL_TOOL_NAMES.length)
-  })
-
-  it('无 inject 表面的宿主:退回 ctx.get 快照路径,仍加载不抛', () => {
-    const ws = makeWorkspace()
-    const sink: unknown[] = []
-    const agentCtx = makeAgentCtx(sink)
-    const { host } = makeHost({
-      ready: {
-        workspaceRegistry: { list: () => [{ path: ws }] },
-        agents: { list: () => [{ id: 'sess-1', ctx: agentCtx }] },
-      },
-      withInject: false,
-      withEffect: false,
-    })
-    expect(() => apply(host as never)).not.toThrow()
-    expect(currentWorkspaceRoot()).toBe(ws)
   })
 })
 

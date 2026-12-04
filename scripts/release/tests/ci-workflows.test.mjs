@@ -9,16 +9,20 @@ import { root } from '../version.mjs'
 const { parse } = createRequire(path.join(root, 'packages/bundle/package.json'))('yaml')
 const workflow = name => parse(fs.readFileSync(path.join(root, `.github/workflows/${name}.yml`), 'utf8'))
 
-test('both Windows runtimes keep complete, disjoint test shards and required policy checks', async () => {
+const nodeVersion = job => job.steps.find(step => step.uses?.startsWith('actions/setup-node@'))?.with?.['node-version']
+
+test('single Windows runtime keeps complete, disjoint test shards and required policy checks', async () => {
   const ci = workflow('v8-ci')
-  assert.deepEqual(ci.jobs.quality.strategy.matrix.node, ['24.9.0', '24.15.0'])
+  assert.equal(ci.jobs.quality.strategy.matrix.node, undefined)
   assert.deepEqual(ci.jobs.quality.strategy.matrix.shard, [1, 2, 3, 4])
   assert.deepEqual(ci.jobs.required.needs, ['policy', 'quality', 'build', 'portability'])
-  assert.deepEqual(ci.jobs.build.strategy.matrix.node, ci.jobs.quality.strategy.matrix.node)
+  assert.equal(ci.jobs.macos, undefined)
   assert.equal(ci.jobs.portability['runs-on'], 'ubuntu-latest')
-  assert.equal(ci.jobs.macos['runs-on'], 'macos-latest')
-  assert.equal(ci.jobs.macos['continue-on-error'], true)
-  for (const job of [ci.jobs.policy, ci.jobs.quality, ci.jobs.build, ci.jobs.portability]) assert.notEqual(job['continue-on-error'], true)
+  for (const job of [ci.jobs.policy, ci.jobs.quality, ci.jobs.build, ci.jobs.portability]) {
+    assert.notEqual(job['continue-on-error'], true)
+    assert.equal(nodeVersion(job), '24.21.0')
+  }
+  assert.equal(ci.jobs.build.strategy?.matrix?.node, undefined)
   const testStep = ci.jobs.quality.steps.find(step => step.run?.startsWith('pnpm test '))
   assert.match(testStep.run, /--shard=\$\{\{ matrix.shard \}\}\/4/)
   assert.equal(testStep.if, undefined)
@@ -55,15 +59,19 @@ test('both Windows runtimes keep complete, disjoint test shards and required pol
   } finally { await vitest.close() }
 })
 
-test('release runs one complete test suite and keeps installation before draft creation', () => {
+test('release gates on passed v8-required CI and keeps installation before draft creation', () => {
   const jobs = workflow('v8-release').jobs
   const steps = jobs.release.steps
   const commands = steps.map(step => step.run ?? '')
   assert.equal(commands.filter(command => /^pnpm test(?: |$)/.test(command)).length, 0)
-  assert.equal(jobs.release.needs, 'tests')
-  assert.deepEqual(jobs.tests.strategy.matrix.shard, [1, 2, 3, 4])
-  assert.match(jobs.tests.steps.find(step => step.run?.startsWith('pnpm test ')).run, /--shard=\$\{\{ matrix.shard \}\}\/4/)
-  assert.notEqual(jobs.tests['continue-on-error'], true)
+  assert.equal(jobs.tests, undefined)
+  assert.equal(jobs.release.needs, undefined)
+  assert.ok(jobs.release['timeout-minutes'] >= 60)
+  assert.equal(jobs.release.permissions.checks, 'read')
+  assert.equal(nodeVersion(jobs.release), '24.21.0')
+  const requiredGate = steps.find(step => step.name === 'Tagged commit passed required v8 CI')
+  assert.ok(requiredGate)
+  assert.match(requiredGate.run, /check_name=v8-required/)
   assert.ok(!commands.some(command => /pnpm -r.*\btest\b/.test(command)))
   const install = steps.findIndex(step => step.name === 'Install the exact release assets into a clean host')
   const draft = steps.findIndex(step => step.name === 'Create a draft; never replace an existing release')
@@ -98,6 +106,9 @@ test('required registry packages gate finalize, companion stays independent, ver
   assert.match(registry.run, /--exclude-companion/)
   const installation = jobs.installation.steps.find(step => step.name === 'Verify registry bytes and install in clean profiles')
   assert.ok(jobs.installation['timeout-minutes'] >= 35)
+  assert.equal(nodeVersion(jobs.publish), '24.21.0')
+  assert.equal(nodeVersion(jobs.installation), '24.21.0')
+  assert.equal(nodeVersion(workflow('v8-pages').jobs.build), '24.21.0')
   assert.match(installation.run, /--verify-only --exclude-companion/)
   assert.match(installation.run, /\.\.\/publisher\/scripts\/release\/install-smoke\.mjs \$main \$embedding \$meta --registry --source \./)
   assert.doesNotMatch(installation.run, /--companion\s/)

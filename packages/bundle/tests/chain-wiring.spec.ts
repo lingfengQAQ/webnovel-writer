@@ -8,6 +8,7 @@ import { createNovelTools } from '../src/novel-tools'
 import { computeReview, listChecks, registerDefaultChecks } from '@webnovel/review'
 import { nativeWriteStub } from './fixtures/native-write-stub'
 import { paths, serializeDocument } from '@webnovel/core'
+import { removeFixtureSync } from '../../core/tests/helpers/remove-fixture'
 
 const roots: string[] = []
 function mkWs(): string {
@@ -15,7 +16,7 @@ function mkWs(): string {
   roots.push(dir)
   return dir
 }
-afterAll(() => { for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* Windows 句柄延迟释放 */ } } })
+afterAll(() => { for (const r of roots) { try { removeFixtureSync(r) } catch { /* Windows 句柄延迟释放 */ } } })
 
 function makeTools(ws: string) {
   const tools = createNovelTools({
@@ -189,6 +190,15 @@ describe('运行链路接线(工具面验收)', () => {
     expect(r.ok).toBe(true)
     // 仅回写一个模块:其余模块未回写,审核不判完成
     expect(r.完成).toBe(false)
+    const chapter = { bookId, 卷: 1, 章: 1, 章名: '开篇任务' }
+    const append = (问题说明: string) => call('novel_record_review_findings', {
+      ...chapter, 模块名: '作者意见', 回写方式: '追加', 发现项: [{ 问题说明, 证据位置: '开场' }],
+    })
+    expect((await append('交代旗令')).发现项编号).toEqual(['审-01-0001-作者意见-1'])
+    expect((await append('说明视角')).发现项编号).toEqual(['审-01-0001-作者意见-2'])
+    expect((await append('交代旗令')).发现项编号).toEqual(['审-01-0001-作者意见-1'])
+    expect(await call('novel_record_review_findings', { ...chapter, 模块名: '章节结构审读', 回写方式: '追加', 发现项: [] }))
+      .toMatchObject({ ok: false, reason: expect.stringContaining('只有作者意见') })
   })
 
   it('审核回写:待回写模块与完成同源;重置后报出暂存待继承的处置条数(#162)', async () => {

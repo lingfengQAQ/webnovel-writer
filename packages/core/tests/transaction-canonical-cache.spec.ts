@@ -18,6 +18,7 @@ describe('事务内缓存书仓根的 canonical 路径（PR-15）', () => {
   it('10 个文件的批次不再逐个文件重算书仓根', async () => {
     const fs = await import('node:fs')
     const { writeBatchAtomic } = await import('../src')
+    const { removeFixtureSync } = await import('./helpers/remove-fixture')
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tx-canon-')))
     try {
       fs.mkdirSync(path.join(root, '正文'), { recursive: true })
@@ -32,7 +33,7 @@ describe('事务内缓存书仓根的 canonical 路径（PR-15）', () => {
       expect(rootProbes).toBeLessThanOrEqual(singleProbes)
       for (let i = 0; i < 10; i++) expect(fs.readFileSync(path.join(root, `正文/${i}.md`), 'utf8')).toBe(String(i))
     } finally {
-      fs.rmSync(root, { recursive: true, force: true })
+      removeFixtureSync(root)
     }
   })
 })

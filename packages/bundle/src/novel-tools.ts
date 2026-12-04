@@ -100,7 +100,7 @@ import {
   withBookWriteAsync,
   updateOperationTargets,
   type FileOp,
-  草稿字段序,
+  countProseText,
   extractVersionFields,
   initialVersion,
   parseDocument,
@@ -1544,7 +1544,7 @@ export function createNovelTools(deps: NovelToolsDeps): NovelToolDefinition[] {
     },
     {
       name: 'novel_record_review_findings',
-      description: '把审读子代理产出的发现项回写进审核记录（堵「空审通过」）。返回本模块实际落盘的发现项编号与审核记录哈希，后续处置原样沿用，不缩写或自行拼接编号。同一模块重复回写＝本轮整批替换；跨轮按 模块名+证据位置+问题说明 认亲。全部模块回写仅表示报告齐全；证据须适用当前稿且发现项均有效处置，才能报告审核通过。',
+      description: '把审读发现项回写进审核记录。默认整批替换本模块；分次补充作者意见时用追加。返回本次发现项编号与审核记录哈希，后续处置原样沿用，不缩写或自行拼接编号。跨轮按模块名、证据位置和问题说明认亲。全部模块回写仅表示报告齐全；证据须适用当前稿且发现项均有效处置，才能报告审核通过。',
       parameters: {
         type: 'object',
         properties: {
@@ -1553,6 +1553,7 @@ export function createNovelTools(deps: NovelToolsDeps): NovelToolDefinition[] {
           章: { type: 'number', description: '章号（全书连续，如 1）' },
           章名: { type: 'string', description: '章名（如 第一章）' },
           模块名: { type: 'string', description: '审读模块名（如 章节结构审读）' },
+          回写方式: { type: 'string', enum: ['整批替换', '追加'], description: '默认整批替换；分次补充作者意见用追加，已有意见及其处置不变' },
           发现项: {
             type: 'array',
             description: '发现项数组（每条含 证据位置/问题说明 等；无问题传空数组）',
@@ -1587,8 +1588,10 @@ export function createNovelTools(deps: NovelToolsDeps): NovelToolDefinition[] {
         const keyResult = chapterKeyOf(args)
         if (!keyResult.ok) return keyResult
         try {
+          const mode = args['回写方式'] ?? '整批替换'
+          if (mode !== '整批替换' && mode !== '追加') return { ok: false, reason: '回写方式须为整批替换或追加' }
           const r = ingestFindings(book.bookRoot, keyResult.key, String(args['模块名']).trim(), Array.isArray(args['发现项']) ? (args['发现项'] as unknown[]) : [],
-            typeof args['审读指纹'] === 'string' ? args['审读指纹'] : undefined)
+            typeof args['审读指纹'] === 'string' ? args['审读指纹'] : undefined, mode)
           if (!r.ok || r.record === null) return { ok: false, reason: r.reason ?? '发现项回写未完成' }
           const 完成 = r.record?.完成 === true
           const 审核通过 = scanChapter(book.bookRoot, keyResult.key).审核完成
@@ -1602,7 +1605,7 @@ export function createNovelTools(deps: NovelToolsDeps): NovelToolDefinition[] {
             待处置数,
             待回写模块: pending,
             待继承处置数,
-            发现项编号: r.record.问题.filter(item => item.模块名 === String(args['模块名']).trim()).map(item => item.发现项编号),
+            发现项编号: r.发现项编号 ?? [],
             审核记录哈希: reviewRecordHashOf(serializeReviewRecord(r.record)),
             message: 审核通过
               ? '发现项已回写，全部模块完成，审核通过。'
@@ -1775,12 +1778,20 @@ export function createNovelTools(deps: NovelToolsDeps): NovelToolDefinition[] {
           const doc = parseDocument(src)
           if (!doc.ok) return { ok: false, reason: `定稿章解析失败：${doc.detail}` }
           const parent = extractVersionFields(doc.data.fields).版本
-          const baseVer = parent === null ? initialVersion('吃书补偿') : bumpVersion(parent, '吃书补偿')
-          const fields = applyVersionFields(
-            { ...doc.data.fields, 选定: true },
-            { ...baseVer, 生成模块: '吃书补偿', ...(args['提案编号'] === undefined ? {} : { 来源快照: { 补偿: String(args['提案编号']) } }) },
-          )
-          更正后全文 = serializeDocument(fields, 更正正文输入, 草稿字段序)
+          const previous = doc.data.fields['来源快照']
+          const snapshot = args['提案编号'] === undefined ? previous : {
+            ...(previous && typeof previous === 'object' && !Array.isArray(previous) ? previous : previous == null ? {} : { 原来源快照: previous }),
+            补偿: String(args['提案编号']),
+          }
+          const fields = applyVersionFields(doc.data.fields, parent === null ? initialVersion('吃书补偿', snapshot) : bumpVersion(parent, '吃书补偿', snapshot))
+          delete fields['选定']
+          if (Object.hasOwn(fields, '字数统计')) {
+            const { 字符数, 汉字数, 非空白字符数 } = countProseText(更正正文输入)
+            const old = fields['字数统计']
+            fields['字数统计'] = { ...(old && typeof old === 'object' && !Array.isArray(old) ? old : {}), 字符数, 汉字数,
+              ...(old && typeof old === 'object' && Object.hasOwn(old, '非空白字符数') ? { 非空白字符数 } : {}) }
+          }
+          更正后全文 = serializeDocument(fields, 更正正文输入)
         } catch (err) {
           return failureFrom(err, `定稿章读取失败：`)
         }

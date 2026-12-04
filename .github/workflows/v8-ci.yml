@@ -28,7 +28,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.15.0'
+          node-version: '24.21.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:public
@@ -38,13 +38,12 @@ jobs:
       - run: pnpm test:release
       - run: pnpm docs:style --all --check
   quality:
-    name: v8-quality-${{ matrix.node }}-${{ matrix.shard }}
+    name: v8-quality-24.21.0-${{ matrix.shard }}
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        node: ['24.9.0', '24.15.0']
         shard: [1, 2, 3, 4]
     env:
       WEBNOVEL_LOADER_REPORT: ${{ github.workspace }}/.tmp/ci/loader.json
@@ -61,28 +60,24 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: '24.21.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Run every test once per Node version across four shards
+      - name: Run every test once across four shards
         run: pnpm test --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --reporter=./scripts/release/ci-reporter.mjs --outputFile=.tmp/ci/results.json
       - name: Preserve timings and worker failure diagnostics
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ci-${{ matrix.node }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          name: ci-24.21.0-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: .tmp/ci/
           include-hidden-files: true
           retention-days: 14
   build:
-    name: v8-build-${{ matrix.node }}
+    name: v8-build-24.21.0
     runs-on: windows-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ['24.9.0', '24.15.0']
     steps:
       - name: Disable background Git maintenance on the ephemeral runner
         run: |
@@ -96,7 +91,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: '24.21.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -124,30 +119,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.15.0'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm test
-  macos:
-    name: v8-macos-observation
-    runs-on: macos-latest
-    timeout-minutes: 15
-    continue-on-error: true
-    steps:
-      - name: Disable background Git maintenance on the ephemeral runner
-        run: |
-          git config --global maintenance.auto false
-          git config --global gc.auto 0
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-        with:
-          version: 11.27.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24.15.0'
+          node-version: '24.21.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build

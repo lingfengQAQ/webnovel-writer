@@ -37,7 +37,7 @@ node scripts/release/install-smoke.mjs <同一测试主包.tgz>
 
 1. 发布 PR 更新版本、锁文件、CHANGELOG、支持矩阵和必要教程。
 2. CI 全绿、讨论解决，公共内容扫描和依赖许可证核对通过后合入 v8。
-3. 在干净公共 checkout 执行完整测试、构建和实际 tarball 校验。根测试覆盖所有包的测试，发行只跑一次完整测试；工作流回归检查覆盖清单，避免遗漏或重复执行。
+3. 在干净公共 checkout 执行完整测试、构建和实际 tarball 校验。根测试覆盖所有包的测试，合入 v8 时由 `v8-required` 验证全部测试分片，Tag 发行阶段不再重复跑四分片单元测试；工作流回归检查覆盖清单，避免遗漏或重复执行。
 4. 确认没有尚未说明的格式迁移、数据恢复或真实模型限制。
 
 ## 生成与验收
@@ -62,7 +62,7 @@ pnpm release:build
 
 ## 标签与草稿
 
-从已接受的公共 v8 提交创建唯一 `scriptor-v*` tag，显式推送该 tag。v8 Release 工作流会确认提交归属、重复必要检查、生成并验收附件，再创建 draft。工作流不覆盖已经存在的 Release。
+从已接受的公共 v8 提交创建唯一 `scriptor-v*` tag，显式推送该 tag。v8 Release 工作流会确认提交归属、核验该提交已通过 `v8-required` 检查、执行版本/审计/发布测试、生成并验收附件，再创建 draft。工作流不覆盖已经存在的 Release。
 
 Issue/PR 模板在默认 master 生效。v8 的 CI 使用 push/pull_request；发行使用 tag push。只放在 v8 的 workflow_dispatch/schedule 不能作为默认分支上的常规操作入口。
 

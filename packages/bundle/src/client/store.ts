@@ -2,7 +2,7 @@ import type { FileRef, SourceLocation, StudyDocument, StudySave } from '../study
 import { callStudy, StudyApiError } from './api'
 
 export const fileKey = (ref: FileRef): string => JSON.stringify([ref.space, ref.path])
-interface SaveAttempt { readonly operationId: string; readonly hash: string; readonly body: string; readonly ref: FileRef; readonly accepted?: readonly string[] }
+interface SaveAttempt { readonly operationId: string; readonly hash: string; readonly body: string; readonly ref: FileRef; readonly accepted?: readonly string[]; readonly submitForReview?: true }
 export interface BufferState {
   mode?: 'read' | 'edit' | 'changes'
   document: StudyDocument
@@ -118,11 +118,12 @@ export function createEditorStore(reveal?: (sessionId: string) => void) {
         if (live && openSequence.get(id) === sequence) update(id, { error: failure(error).error })
       }
     },
-    async save(id: string, key: string, accepted: readonly string[] = []) {
+    async save(id: string, key: string, accepted: readonly string[] = [], submitForReview = false) {
       const buffer = get(id).buffers[key]
-      if (!buffer || buffer.saving || buffer.document.readOnly || !buffer.attempt && buffer.text === buffer.document.body) return
+      if (!buffer || buffer.saving || buffer.document.readOnly || !submitForReview && !buffer.attempt && buffer.text === buffer.document.body) return
       const attempt = buffer.attempt ?? {
         operationId: crypto.randomUUID(), hash: buffer.document.hash, body: buffer.text, ref: buffer.document.ref,
+        ...(submitForReview ? { submitForReview: true as const } : {}),
         ...(accepted.length ? { accepted: [...accepted] } : {}),
       }
       updateBuffer(id, key, { saving: true, error: undefined, errorCode: undefined, attempt })

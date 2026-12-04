@@ -91,7 +91,7 @@ function removeReceipts(root: string): void {
   for (const name of fs.readdirSync(path.join(root, ARCHIVE_RECEIPT_DIR))) fs.unlinkSync(path.join(root, ARCHIVE_RECEIPT_DIR, name))
 }
 
-function supplementedBook(): { root: string; directory: string; source: string } {
+function supplementedBook(removeBeforeArchive = false): { root: string; directory: string; source: string } {
   const root = book()
   const source = '世界书/人物档案/参考.md'
   put(root, source, '# 参考原文\n保留这段原文。\n')
@@ -99,6 +99,7 @@ function supplementedBook(): { root: string; directory: string; source: string }
   git(root, 'add', '.')
   git(root, 'commit', '-m', 'design: 备料来源')
   saveSupplementEdit(root, [{ 操作: '设置', 编号: 'registered', 标题: '参考原文', 理由: '核对原文', 性质: '原文', 来源: { 域: '本书', 路径: source } }])
+  if (removeBeforeArchive) saveSupplementEdit(root, [{ 操作: '移除', 编号: 'registered' }])
   finish(root)
   return { root, directory: paths.材料包目录(key.卷, key.章名), source }
 }
@@ -569,10 +570,12 @@ describe('开章只读事实核对', () => {
     expect(checkedWithoutWrites(root)).toMatchObject({ 状态: '边界已核对', 问题: [] })
   })
 
-  it('真实移除补充只退役清单，残留附件不成为新的在途证据', () => {
-    const { root, directory } = supplementedBook()
-    saveSupplementEdit(root, [{ 操作: '移除', 编号: 'registered' }])
+  it('归档前真实移除补充只退役清单，留存附件不成为新的在途证据', () => {
+    const { root, directory } = supplementedBook(true)
     expect(fs.existsSync(path.join(root, directory, '补充/registered.md'))).toBe(true)
+    const before = fs.readFileSync(path.join(root, directory, '材料清单.json'))
+    expect(assembleMaterials(root, key)).toMatchObject({ ok: false, gaps: [expect.stringMatching(/留档/)] })
+    expect(fs.readFileSync(path.join(root, directory, '材料清单.json'))).toEqual(before)
     expect(checkedWithoutWrites(root)).toMatchObject({ 状态: '边界已核对', 问题: [], 在途项: [] })
   })
 
