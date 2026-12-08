@@ -32,12 +32,12 @@ Shared DSH/React peers are provided by the host and are not included in this bun
 | @codemirror/search | 6.7.1 | MIT | [Original notices](licenses/codemirror__search--6.7.1.txt) |
 | @codemirror/state | 6.7.1 | MIT | [Original notices](licenses/codemirror__state--6.7.1.txt) |
 | @codemirror/view | 6.43.8 | MIT | [Original notices](licenses/codemirror__view--6.43.8.txt) |
-| @deepseek-ai/cosmokit | 1.9.0 | MIT | [Original notices](licenses/deepseek-ai__cosmokit--1.9.0.txt) |
-| @deepseek-ai/dsh-brand | 0.2.2-rc.5 | MIT | [Original notices](licenses/deepseek-ai__dsh-brand--0.2.2-rc.5.txt) |
-| @deepseek-ai/dsh-scope | 0.2.2-rc.5 | MIT | [Original notices](licenses/deepseek-ai__dsh-scope--0.2.2-rc.5.txt) |
-| @deepseek-ai/dsh-system-prompt | 0.2.2-rc.5 | MIT | [Original notices](licenses/deepseek-ai__dsh-system-prompt--0.2.2-rc.5.txt) |
-| @deepseek-ai/dsh-util-workspace-path | 0.2.2-rc.5 | MIT | [Original notices](licenses/deepseek-ai__dsh-util-workspace-path--0.2.2-rc.5.txt) |
-| @deepseek-ai/schemastery | 3.19.0 | MIT | [Original notices](licenses/deepseek-ai__schemastery--3.19.0.txt) |
+| @deepseek-ai/cosmokit | 1.10.0-alpha.3 | MIT | [Original notices](licenses/deepseek-ai__cosmokit--1.10.0-alpha.3.txt) |
+| @deepseek-ai/dsh-brand | 0.2.3-alpha.4 | MIT | [Original notices](licenses/deepseek-ai__dsh-brand--0.2.3-alpha.4.txt) |
+| @deepseek-ai/dsh-scope | 0.2.3-alpha.4 | MIT | [Original notices](licenses/deepseek-ai__dsh-scope--0.2.3-alpha.4.txt) |
+| @deepseek-ai/dsh-system-prompt | 0.2.3-alpha.4 | MIT | [Original notices](licenses/deepseek-ai__dsh-system-prompt--0.2.3-alpha.4.txt) |
+| @deepseek-ai/dsh-util-workspace-path | 0.2.3-alpha.4 | MIT | [Original notices](licenses/deepseek-ai__dsh-util-workspace-path--0.2.3-alpha.4.txt) |
+| @deepseek-ai/schemastery | 3.20.0-alpha.3 | MIT | [Original notices](licenses/deepseek-ai__schemastery--3.20.0-alpha.3.txt) |
 | @lezer/common | 1.5.2 | MIT | [Original notices](licenses/lezer__common--1.5.2.txt) |
 | @lezer/css | 1.3.6 | MIT | [Original notices](licenses/lezer__css--1.3.6.txt) |
 | @lezer/highlight | 1.2.3 | MIT | [Original notices](licenses/lezer__highlight--1.2.3.txt) |
@@ -66,14 +66,15 @@ Shared DSH/React peers are provided by the host and are not included in this bun
 | xmlchars | 2.2.0 | MIT | [Original notices](licenses/xmlchars--2.2.0.txt) |
 | yaml | 2.9.0 | ISC | [Original notices](licenses/yaml--2.9.0.txt) |
 | yauzl | 3.4.0 | MIT | [Original notices](licenses/yauzl--3.4.0.txt) |
+| zod | 4.6.6 | MIT | [Original notices](licenses/zod--4.6.6.txt) |
 
 The release includes source materials and a manifest for these bundled components. Build from the corresponding public source tag with the lockfile.
 
 ## DSH writing preset basis
 
-The writing preset is adapted from the DSH 0.2.2-rc.5 standard preset (MIT).
+The writing preset is adapted from the DSH 0.2.3-alpha.4 standard preset (MIT).
 Copyright (c) 2026 DeepSeek. [Original notice](licenses/dsh-preset.txt).
-Source: https://github.com/deepseek-ai/deepseek-harness/tree/9c2670d3bce5275e0d1610272958121af87787bb/packages/bundle/web-app/presets
+Source: https://github.com/deepseek-ai/deepseek-harness/tree/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/bundle/web-app/presets
 
 ## Archify artwork
 

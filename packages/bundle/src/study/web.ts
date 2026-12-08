@@ -1,4 +1,5 @@
 import { isLiveMainAgent, isWritingAgent } from '../agent-mode'
+import { canSwitchSessionWorkspace, sessionWorkspaceDirectory } from '../session-workspace'
 import { AUTHOR_SAVE_SOURCE, EDITOR_REQUEST_SOURCE } from '../message-sources'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
@@ -61,6 +62,18 @@ function refOf(record: Record<string, unknown>): FileRef {
   const raw = record['ref']
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AuthorDocumentError('invalid-path', '缺少文件来源')
   return { space: stringOf(raw as Record<string, unknown>, 'space'), path: stringOf(raw as Record<string, unknown>, 'path') }
+}
+
+function openedDocument(service: StudyService, ref: FileRef, input: Record<string, unknown>, requireExpectedPath: boolean) {
+  const expectedPath = input.expectedPath
+  if (requireExpectedPath ? typeof expectedPath !== 'string' || !expectedPath.trim() : expectedPath !== undefined && (typeof expectedPath !== 'string' || !expectedPath.trim())) {
+    throw new AuthorDocumentError('invalid-document', '缺少字段：expectedPath')
+  }
+  const document = service.read(ref)
+  if (expectedPath !== undefined && expectedPath !== document.absolutePath) {
+    throw new AuthorDocumentError('conflict', '会话工作区已切换，请重新打开文档后再操作')
+  }
+  return document
 }
 
 async function readRequest(request: Request): Promise<Record<string, unknown>> {
@@ -222,8 +235,9 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
       const sessionId = stringOf(input, 'sessionId')
       const agent = runtime.agents.get(sessionId)
       if (!agent || agent.id !== sessionId || !isLiveMainAgent(agent, runtime.agents)) throw new AuthorDocumentError('read-only', '请在当前主会话中打开书房')
-      const cwd = agent.session.header.cwd
+      const cwd = sessionWorkspaceDirectory(agent)
       if (!cwd || !isFullyQualifiedPath(cwd)) throw new AuthorDocumentError('invalid-path', '当前会话没有有效工作范围')
+      const requireExpectedPath = canSwitchSessionWorkspace(agent)
       const service = new StudyService(cwd)
       const notify = (saved: Omit<StudySave, 'notification' | 'notificationError'>, accepted: readonly string[] = []): Pick<StudySave, 'notification' | 'notificationError'> => {
         if (delivered.get(saved.operationId) === agent) return { notification: 'delivered' }
@@ -270,7 +284,7 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
         case 'workflow': value = await workflow.readWithChildren(agent, service.indexBook(stringOf(input, 'space')).bookId, readChild, request.signal, resolveChild); break
         case 'save': {
           const ref = refOf(input)
-          const current = service.read(ref).ref
+          const current = openedDocument(service, ref, input, requireExpectedPath).ref
           const accepted = editorRequests.acceptedFor(agent, acceptedOf(input), current)
           if (input.submitForReview !== undefined && typeof input.submitForReview !== 'boolean') throw new AuthorDocumentError('invalid-document', '送审必须由作者明确确认')
           const saved = service.save(ref, stringOf(input, 'hash'), stringOf(input, 'body'), { sessionId, agentId: agent.id, toolName: 'author-editor' }, stringOf(input, 'operationId'), input.submitForReview === true)
@@ -283,7 +297,7 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
         case 'notify': {
           if (!writing(agent)) { value = { notification: 'not-required' }; break }
           const ref = refOf(input)
-          const accepted = editorRequests.acceptedFor(agent, acceptedOf(input), service.read(ref).ref)
+          const accepted = editorRequests.acceptedFor(agent, acceptedOf(input), openedDocument(service, ref, input, requireExpectedPath).ref)
           const saved = service.saved(ref, stringOf(input, 'hash'), stringOf(input, 'operationId'), sessionId)
           value = notify(saved, accepted)
           break
@@ -316,7 +330,12 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
         }
         case 'ask-cancel': value = { items: editorRequests.cancel(agent, requestIdsOf(input)) }; break
         case 'suggestions': value = editorRequests.view(agent, requestIdsOf(input)); break
-        case 'retry-commit': value = service.retryCommit(refOf(input), stringOf(input, 'hash'), stringOf(input, 'operationId'), sessionId); break
+        case 'retry-commit': {
+          const ref = refOf(input)
+          openedDocument(service, ref, input, requireExpectedPath)
+          value = service.retryCommit(ref, stringOf(input, 'hash'), stringOf(input, 'operationId'), sessionId)
+          break
+        }
         default: return reply(404, { ok: false, code: 'not-found', error: '未知书房操作' })
       }
       return reply(200, { ok: true, value })

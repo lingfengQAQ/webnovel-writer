@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ClientHost, NativeOpenService } from './host'
+import type { ClientHost, NativeOpenFn, NativeOpenRequest, NativeOpenService } from './host'
 import { IconBook } from './icons'
 import { HintTooltip } from './tooltip'
 import type { StudyDocument } from '../study/types'
@@ -61,8 +61,8 @@ export function apply(host: ClientHost) {
         const url = new URL(href, base)
         if (url.protocol !== 'file:') return
         const target = decodeURIComponent(url.pathname).replace(/^\/([A-Za-z]:\/)/, '$1')
-        const remote = host.get('remote.session') as NativeOpenService | undefined
-        if (remote) void remote.openWorkspacePath({ path: target }).catch(error => store.update(id, { error: error instanceof Error ? error.message : '文档链接无法打开' }))
+        const openNative = openNativeDocumentPath(host, target)
+        if (openNative) void openNative().catch(error => store.update(id, { error: error instanceof Error ? error.message : '文档链接无法打开' }))
       } catch { store.update(id, { error: '文档链接格式不正确' }) }
     },
     quote: (id, selection) => {
@@ -138,31 +138,78 @@ export function apply(host: ClientHost) {
     return () => { offInitial(); document.removeEventListener('click', intercept, true) }
   }, 'webnovel: conversation document links')
   installWorkspaceStudyTabs({ host, store, openIndex })
-  host.inject(['remote.session'], scope => scope.effect(() => {
-    const remote = scope.get('remote.session') as NativeOpenService | undefined
-    if (!remote || typeof remote.openWorkspacePath !== 'function') return () => {}
-    const original = remote.openWorkspacePath
-    const descriptor = Object.getOwnPropertyDescriptor(remote, 'openWorkspacePath')
-    const intercepted: NativeOpenService['openWorkspacePath'] = async (request, signal) => {
-      const id = mainSessionOf(host)
-      if (id) {
-        try {
-          const document = await callStudy<StudyDocument | null>(id, 'resolve', { path: request.path.replace(/#L\d+(?:-L?\d+)?$/, '') }, signal)
-          if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-          if (document) {
-            if (mainSessionOf(host) !== id) return { ok: true, value: { opened: false } }
-            await store.open(id, document.ref)
-            return { ok: true, value: { opened: !store.get(id).error } }
-          }
-        } catch (error) { if (signal?.aborted) throw error }
+  installNativeOpenInterceptors(host, async (id, path, signal) => {
+    const document = await callStudy<StudyDocument | null>(id, 'resolve', { path }, signal)
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    if (!document) return undefined
+    if (mainSessionOf(host) !== id) return { opened: false }
+    await store.open(id, document.ref)
+    return { opened: !store.get(id).error }
+  })
+}
+
+export function openNativeDocumentPath(host: Pick<ClientHost, 'get' | 'remote'>, target: string): (() => Promise<unknown>) | undefined {
+  const desktopFiles = (host.get('remote.desktopFiles') ?? host.remote?.['desktopFiles']) as { open?: NativeOpenFn } | undefined
+  if (typeof desktopFiles?.open === 'function') return () => desktopFiles.open!({ path: target })
+  const sessionRemote = (host.get('remote.session') ?? host.remote?.['session']) as Partial<NativeOpenService> | undefined
+  if (typeof sessionRemote?.openWorkspacePath === 'function') return () => sessionRemote.openWorkspacePath!({ path: target })
+  return undefined
+}
+
+export function installNativeOpenInterceptors(
+  host: Pick<ClientHost, 'inject' | 'sessions'>,
+  openResolved: (sessionId: string, path: string, signal?: AbortSignal) => Promise<{ readonly opened: boolean } | undefined>,
+): void {
+  const interceptNativeOpen = (serviceKey: 'remote.desktopFiles' | 'remote.session', methodName: 'open' | 'openWorkspacePath') => {
+    host.inject([serviceKey], scope => scope.effect(() => {
+      const remote = scope.get(serviceKey) as Record<string, unknown> | undefined
+      const original = remote?.[methodName]
+      if (!remote || typeof original !== 'function') return () => {}
+      const descriptor = Object.getOwnPropertyDescriptor(remote, methodName)
+      let active = true
+      const wrap = (fallback: NativeOpenFn): NativeOpenFn => async (request: NativeOpenRequest, signal?: AbortSignal) => {
+        // Explicit desktop actions (e.g. "Show in folder" reveal or external app handoff) and callbacks retained past disposal must bypass the in-app editor.
+        if (!active || request.action !== undefined || request.application !== undefined) {
+          return fallback(request, signal)
+        }
+        const id = mainSessionOf(host)
+        if (id) {
+          try {
+            const handled = await openResolved(id, request.path.replace(/#L\d+(?:-L?\d+)?$/, ''), signal)
+            if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+            if (handled) return { ok: true, value: handled }
+          } catch (error) { if (signal?.aborted) throw error }
+        }
+        return fallback(request, signal)
       }
-      return original.call(remote, request, signal)
-    }
-    Object.defineProperty(remote, 'openWorkspacePath', { configurable: true, enumerable: true, writable: true, value: intercepted })
-    return () => {
-      if (remote.openWorkspacePath !== intercepted) return
-      if (descriptor) Object.defineProperty(remote, 'openWorkspacePath', descriptor)
-      else Reflect.deleteProperty(remote, 'openWorkspacePath')
-    }
-  }, 'webnovel: native document links'))
+      if (descriptor?.get) {
+        const originalGetter = descriptor.get
+        const wrappedGetter = function (this: unknown): NativeOpenFn {
+          const bound = originalGetter.call(this) as NativeOpenFn
+          return wrap((request, signal) => bound(request, signal))
+        }
+        Object.defineProperty(remote, methodName, {
+          configurable: true,
+          enumerable: descriptor.enumerable ?? true,
+          get: wrappedGetter,
+          ...(descriptor.set ? { set: descriptor.set } : {}),
+        })
+        return () => {
+          active = false
+          if (Object.getOwnPropertyDescriptor(remote, methodName)?.get !== wrappedGetter) return
+          Object.defineProperty(remote, methodName, descriptor)
+        }
+      }
+      const intercepted = wrap((request, signal) => (original as NativeOpenFn).call(remote, request, signal))
+      Object.defineProperty(remote, methodName, { configurable: true, enumerable: true, writable: true, value: intercepted })
+      return () => {
+        active = false
+        if (Object.getOwnPropertyDescriptor(remote, methodName)?.value !== intercepted) return
+        if (descriptor) Object.defineProperty(remote, methodName, descriptor)
+        else Reflect.deleteProperty(remote, methodName)
+      }
+    }, `webnovel: native document links (${serviceKey})`))
+  }
+  interceptNativeOpen('remote.desktopFiles', 'open')
+  interceptNativeOpen('remote.session', 'openWorkspacePath')
 }

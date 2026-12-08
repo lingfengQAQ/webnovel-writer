@@ -4,10 +4,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-async function checkSchemaGreeting({ workspace, main, service, host }) {
+async function checkSchemaGreeting({ workspace, main, service, host, registryRoots = Boolean(host?.registryRoots) }) {
   const { LlmAdapter, createUserMessage } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-llm')).href : '@deepseek-ai/dsh-llm')
   const { assertObjectJsonSchema } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tools')).href : '@deepseek-ai/dsh-tools')
-  const { jsonSchemaToTs } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-executor-ptc')).href : '@deepseek-ai/dsh-tool-executor-ptc')
+  const rootPackage = registryRoots ? '@deepseek-ai/dsh-tool-registry-ptc' : '@deepseek-ai/dsh-tool-executor-ptc'
+  const { jsonSchemaToTs } = await import(host ? pathToFileURL(host.entry(rootPackage)).href : rootPackage)
   let requests = 0
   class SchemaAdapter extends LlmAdapter {
     async *stream(options) {
@@ -48,9 +49,9 @@ async function checkSchemaGreeting({ workspace, main, service, host }) {
   }
 }
 
-export async function checkReferences({ workspace, main, service, execute, check, host }) {
+export async function checkReferences({ workspace, main, service, execute, check, host, registryRoots = Boolean(host?.registryRoots) }) {
   await check('参考小说真实文件服务、配置模型与私有原文边界', async () => {
-    await checkSchemaGreeting({ workspace, main, service, host })
+    await checkSchemaGreeting({ workspace, main, service, host, registryRoots })
     const { LlmAdapter } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-llm')).href : '@deepseek-ai/dsh-llm')
     let calls = 0
     class Adapter extends LlmAdapter {

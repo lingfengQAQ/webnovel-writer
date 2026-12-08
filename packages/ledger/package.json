@@ -9,13 +9,14 @@
     "test": "vitest --root ../.. run packages/ledger/tests"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.0-alpha.3",
     "typescript": "^5.5.0"
   },
   "dependencies": {
     "@webnovel/core": "workspace:*"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0"
+    "@deepseek-ai/cordis": "^4.1.0 || >=4.2.0-alpha.3 <5.0.0-0"
   },
   "license": "GPL-3.0-only",
   "engines": {

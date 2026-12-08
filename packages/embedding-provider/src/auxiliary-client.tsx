@@ -85,9 +85,17 @@ export function ModelCard({ scope, host, kind, defaultOpen = false }: { scope: C
     const request = ++catalogRequest.current
     setLoading(true); setMessage('')
     try {
-      const service = host.get('remote.session') as Context['remote']['session'] | undefined
-      if (!service) throw new Error('宿主模型目录不可用，可手动填写已配置的提供方和模型')
-      const response = await service.modelCatalog()
+      type CatalogResult = { readonly ok: true; readonly value: { readonly groups: readonly Group[]; readonly failures: readonly unknown[] } } | { readonly ok: false; readonly error: { readonly message: string } }
+      const remoteRecord = host.remote as unknown as Readonly<Record<string, unknown>> | undefined
+      const models = (host.get('remote.models') ?? remoteRecord?.['models']) as { catalog?: () => Promise<CatalogResult> } | undefined
+      const session = (host.get('remote.session') ?? remoteRecord?.['session']) as { modelCatalog?: () => Promise<CatalogResult> } | undefined
+      const fetchCatalog = typeof models?.catalog === 'function'
+        ? () => models.catalog!()
+        : typeof session?.modelCatalog === 'function'
+          ? () => session.modelCatalog!()
+          : undefined
+      if (!fetchCatalog) throw new Error('宿主模型目录不可用，可手动填写已配置的提供方和模型')
+      const response = await fetchCatalog()
       if (!alive.current || request !== catalogRequest.current) return
       if (!response.ok) throw new Error(response.error.message)
       const result = response.value

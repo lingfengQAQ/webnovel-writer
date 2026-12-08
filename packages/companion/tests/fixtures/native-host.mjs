@@ -31,7 +31,7 @@ export async function apply(ctx) {
       yield {type:'reasoning-delta',index:0,text:'正在整理这个故事的思路。'}
       await new Promise(r=>setTimeout(r,long?5000:400))
       yield {type:'block-end',index:0,block:{type:'reasoning',text:'思路已整理。'}}
-      const agent = ctx.agents.roots().find(item => item.session.id === options.sessionId)
+      const agent = ctx.agents.get(options.sessionId)
       if (input.includes('问答测试')) {
         if (!agent) throw Error('Question fixture requires the live calling Agent')
         report.interactions.push({ kind: 'question', status: 'waiting' }); persist()

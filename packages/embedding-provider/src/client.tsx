@@ -55,7 +55,7 @@ export function EmbeddingCard({ scope, host, defaultOpen = false }: { scope: Con
   const alive = useRef(true)
   const [models, setModels] = useState<EmbeddingModelOption[]>([])
   const [discovering, setDiscovering] = useState(false)
-  const discovery = useRef<AbortController>()
+  const discovery = useRef<AbortController | undefined>(undefined)
   const dimensionEdited = useRef(false)
   const selected = models.find(model => model.id === draft.model)
   const guidance = dimensionGuidance(draft.model ?? '', selected)

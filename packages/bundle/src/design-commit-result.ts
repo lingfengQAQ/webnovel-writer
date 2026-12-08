@@ -1,9 +1,22 @@
 import { AUTHOR_SAVE_SOURCE, EDITOR_REQUEST_SOURCE } from './message-sources'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionSeq } from '@deepseek-ai/dsh-session'
-import type {} from '@deepseek-ai/dsh-tool-executor-ptc/types'
 import type { commitConfirmed } from '@webnovel/core'
 import type { ToolExecContext } from './novel-tools'
+
+interface PtcDispatchData {
+  readonly name: string
+  readonly arguments: unknown
+  readonly isError: boolean
+  readonly content: readonly ContentBlock[]
+}
+
+function ptcDispatchOf(event: { readonly type: string; readonly data: unknown }): PtcDispatchData | undefined {
+  if (event.type !== 'tool/ptc-dispatch' || !event.data || typeof event.data !== 'object') return undefined
+  const data = event.data as Record<string, unknown>
+  if (typeof data['name'] !== 'string' || typeof data['isError'] !== 'boolean' || !Array.isArray(data['content'])) return undefined
+  return data as unknown as PtcDispatchData
+}
 
 export const NATIVE_DESIGN_TOOLS = new Set([
   'novel_update_contract', 'novel_update_skeleton', 'novel_update_volume_layout',
@@ -72,9 +85,10 @@ export function repeatedDesignNoChange(args: Record<string, unknown>, exec?: Too
           && sameOperation(JSON.parse(event.data.arguments), args)
       } catch { return false }
     }
-    if (event.type === 'tool/ptc-dispatch' && NATIVE_DESIGN_TOOLS.has(event.data.name)) {
-      const state = event.data.isError ? undefined : recordedState(event.data.content)
-      if (state !== undefined) return state === 'unchanged' && event.data.name === exec.name && sameOperation(event.data.arguments, args)
+    const ptc = ptcDispatchOf(event)
+    if (ptc && NATIVE_DESIGN_TOOLS.has(ptc.name)) {
+      const state = ptc.isError ? undefined : recordedState(ptc.content)
+      if (state !== undefined) return state === 'unchanged' && ptc.name === exec.name && sameOperation(ptc.arguments, args)
     }
   }
   return false

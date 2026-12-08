@@ -237,6 +237,8 @@ user-invocable: false
 
 小说生产任务使用 `novel_delegate`，保留原生委派参数，必须按下表传 `role`。运行时只向该实例注入对应规约和工具权限；普通研究、工具诊断仍使用原生 `subagent`，不会因标题提到写作而受到这些限制。
 
+使用 PTC 时，先看当前步骤的工具声明。只有列出 `tools.novel_delegate` 才能用 `run_code` 派写作助手。支持 `inspect` 的 DSH 可以这样审读：`inspect(await tools.novel_delegate({role: "review", description: "审读第三章", prompt: "按本次审读底本核对第三章，只交回问题和证据。"}))`。把示例任务替换成实际底本与材料，其他 DSH 版本按当步说明显示返回值；启动回执不等于审读完成。没有这个入口就报告无法派发，不改用普通 `subagent` 加一句“请只读”。
+
 | 任务 | role | 子代理交付权限 |
 | --- | --- | --- |
 | 正文起草 | `drafting` | 原生读写与搜索；起草篇幅调整规则 |

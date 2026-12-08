@@ -11,7 +11,7 @@ import { SelectMenu } from './select-menu'
 interface Props {
   nodes: readonly CanvasNode[]; edges: readonly CanvasEdge[]; positions: ReadonlyMap<string, Point>
   selected?: string; onSelect(id?: string): void; focus?: { id: string }; label: string
-  fullscreenRoot: RefObject<HTMLDivElement>
+  fullscreenRoot: RefObject<HTMLDivElement | null>
   dragged: { wide: Map<string, Point>; narrow: Map<string, Point> }
   compact?: boolean
   readingCards?: boolean
@@ -21,7 +21,7 @@ type Action = (graph: Graph) => Promise<void> | void
 export function GraphCanvas(props: Props) {
   const root = useRef<HTMLDivElement>(null), canvas = useRef<HTMLDivElement>(null)
   const latest = useRef(props); latest.current = props
-  const commands = useRef<{ render(): void; run(action: Action): void }>()
+  const commands = useRef<{ render(): void; run(action: Action): void } | undefined>(undefined)
   const [error, setError] = useState('')
   const { expanded: full, toggle: toggleExpanded } = useVisualExpansion(() => latest.current.fullscreenRoot.current)
   const [ready, setReady] = useState(false)

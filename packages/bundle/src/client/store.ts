@@ -2,7 +2,7 @@ import type { FileRef, SourceLocation, StudyDocument, StudySave } from '../study
 import { callStudy, StudyApiError } from './api'
 
 export const fileKey = (ref: FileRef): string => JSON.stringify([ref.space, ref.path])
-interface SaveAttempt { readonly operationId: string; readonly hash: string; readonly body: string; readonly ref: FileRef; readonly accepted?: readonly string[]; readonly submitForReview?: true }
+interface SaveAttempt { readonly operationId: string; readonly hash: string; readonly body: string; readonly ref: FileRef; readonly expectedPath: string; readonly accepted?: readonly string[]; readonly submitForReview?: true }
 export interface BufferState {
   mode?: 'read' | 'edit' | 'changes'
   document: StudyDocument
@@ -55,7 +55,7 @@ export function createEditorStore(reveal?: (sessionId: string) => void) {
     const key = fileKey(document.ref), current = get(id).buffers[key]
     if (!current) { update(id, { buffers: { ...get(id).buffers, [key]: { document, text: document.body } } }); return }
     if (current.saving || current.attempt) return
-    if (current.document.hash === document.hash) { if (current.disk) updateBuffer(id, key, { disk: undefined }); return }
+    if (current.document.hash === document.hash && current.document.absolutePath === document.absolutePath) { if (current.disk) updateBuffer(id, key, { disk: undefined }); return }
     if (current.text !== current.document.body) updateBuffer(id, key, { disk: document })
     else updateBuffer(id, key, { document, text: document.body, disk: undefined, saved: undefined, error: undefined, errorCode: undefined })
   }
@@ -91,7 +91,7 @@ export function createEditorStore(reveal?: (sessionId: string) => void) {
       let key = fileKey(ref)
       update(id, { error: undefined, notice: undefined })
       try {
-        if (!get(id).buffers[key] || location) {
+        if (!get(id).buffers[key]?.saving || location) {
           const document = await callStudy<StudyDocument>(id, 'read', { ref })
           if (!live || openSequence.get(id) !== sequence) return
           key = fileKey(document.ref)
@@ -122,7 +122,7 @@ export function createEditorStore(reveal?: (sessionId: string) => void) {
       const buffer = get(id).buffers[key]
       if (!buffer || buffer.saving || buffer.document.readOnly || !submitForReview && !buffer.attempt && buffer.text === buffer.document.body) return
       const attempt = buffer.attempt ?? {
-        operationId: crypto.randomUUID(), hash: buffer.document.hash, body: buffer.text, ref: buffer.document.ref,
+        operationId: crypto.randomUUID(), hash: buffer.document.hash, body: buffer.text, ref: buffer.document.ref, expectedPath: buffer.document.absolutePath,
         ...(submitForReview ? { submitForReview: true as const } : {}),
         ...(accepted.length ? { accepted: [...accepted] } : {}),
       }
@@ -172,7 +172,7 @@ export function createEditorStore(reveal?: (sessionId: string) => void) {
       updateBuffer(id, key, { saving: true, error: undefined })
       try {
         const result = await callStudy<{ notification?: StudySave['notification']; notificationError?: string; ok?: boolean; reason?: string }>(id, kind, {
-          ref: buffer.document.ref, hash: buffer.document.hash, operationId: buffer.saved.operationId,
+          ref: buffer.document.ref, hash: buffer.document.hash, operationId: buffer.saved.operationId, expectedPath: buffer.document.absolutePath,
           ...(kind === 'notify' && buffer.accepted?.length ? { accepted: buffer.accepted } : {}),
         })
         const latest = get(id).buffers[key]

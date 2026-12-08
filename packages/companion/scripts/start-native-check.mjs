@@ -18,7 +18,9 @@ fs.mkdirSync(workspace,{recursive:true});fs.mkdirSync(evidence,{recursive:true})
 const env=Object.fromEntries(Object.entries(process.env).filter(([key])=> !/^(npm_|pnpm_)|TOKEN|API_KEY|SECRET|DSH_|AGENTS_HOME|NODE_PATH/i.test(key)))
 Object.assign(env,{DSH_HOME:home,DSH_AGENTS_HOME:path.join(root,'agents'),DSH_TELEMETRY_DISABLED:'1'})
 const run=(args,label)=>{const result=execFileSync(process.execPath,[cli,...args],{cwd:workspace,env,encoding:'utf8',windowsHide:true,timeout:120000,maxBuffer:16*1024*1024});fs.writeFileSync(path.join(evidence,label+'.log'),result);return result}
-assert.equal(run(['--version'],'version').trim(),baseline.registry.version)
+const hostVersion=process.env.WHALE_TEST_DSH_VERSION ?? baseline.registry.version
+assert.ok(baseline.validationSources.some(source=>source.version===hostVersion),'Native check requires an exact validation source')
+assert.equal(run(['--version'],'version').trim(),hostVersion)
 run(['--profile','whale-test','--from-default-profile','web','--dump-config'],'initial')
 const tarball=path.join(root,'companion.tgz');fs.copyFileSync(path.resolve(tarArg),tarball)
 run(['plugin','--profile','whale-test','add',tarball],'install')
@@ -52,7 +54,7 @@ Object.assign(env,{WHALE_TEST_LLM:localRequire.resolve('@deepseek-ai/dsh-llm'),W
 const out=fs.openSync(path.join(evidence,'native.log'),'a'),err=fs.openSync(path.join(evidence,'native-error.log'),'a')
 const child=spawn(process.execPath,[cli,'--profile','whale-test','--host','127.0.0.1','--port',String(port),'--no-open'],{cwd:workspace,env,detached:true,windowsHide:true,stdio:['ignore',out,err]})
 child.unref();fs.closeSync(out);fs.closeSync(err)
-const report={root,home,workspace,profile,port,processId:child.pid,cli,hostVersion:baseline.registry.version,installed:true,uninstalled:true,reinstalled:true,tarball,coexist:Boolean(process.env.WHALE_SCRIPTOR_TGZ),controlToken}
+const report={root,home,workspace,profile,port,processId:child.pid,cli,hostVersion,installed:true,uninstalled:true,reinstalled:true,tarball,coexist:Boolean(process.env.WHALE_SCRIPTOR_TGZ),controlToken}
 fs.writeFileSync(path.join(evidence,'native-runtime.json'),JSON.stringify(report,null,2))
 let ready=false
 for(let attempt=0;attempt<90;attempt++) {

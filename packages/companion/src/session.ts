@@ -1,9 +1,15 @@
 import type { ISessions, SessionBinding, SessionEventLikeEntry, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { UiSession } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import { CompanionStore } from './state'
 
-export interface SessionHost { sessions: ISessions; uiSession: Pick<UiSession, 'sessionStatus'>; connection: Pick<ConnectionHandle, 'generation'> }
+type SessionKey = SessionBinding['sessionId']
+type Activity = { readonly running?: boolean; readonly pendingInteraction?: unknown }
+type SessionActivity = { readonly sessionStatus: HostObservable<ReadonlyMap<SessionKey, Activity>> }
+  | { readonly pendingInteractions: HostObservable<ReadonlyMap<SessionKey, unknown>> }
+
+export interface SessionHost { sessions: ISessions; uiSession: SessionActivity; connection: Pick<ConnectionHandle, 'generation'> }
 
 /** Subscribe to existing main-view ownership; never retain, start or control an Agent. */
 export function watchSession(host: SessionHost, store: CompanionStore): () => void {
@@ -15,6 +21,8 @@ export function watchSession(host: SessionHost, store: CompanionStore): () => vo
   let currentTurn: number | undefined
   let revision = -1
   let generation = host.connection.generation.getSnapshot()
+  const ui = host.uiSession
+  const statusSource = 'pendingInteractions' in ui ? ui.pendingInteractions : ui.sessionStatus
   const clear = () => { for (const stop of stops) stop(); stops = []; binding = undefined }
 
   const sync = () => {
@@ -22,7 +30,9 @@ export function watchSession(host: SessionHost, store: CompanionStore): () => vo
     if (!host.connection.generation.getSnapshot()) { store.setActivity('idle', '连接中断，等待恢复'); return }
     if (!binding) { store.setActivity('idle'); return }
     const state = binding.session.getSnapshot()
-    const status = host.uiSession.sessionStatus.getSnapshot().get(binding.sessionId)
+    const status: Activity | undefined = 'pendingInteractions' in ui
+      ? { pendingInteraction: ui.pendingInteractions.getSnapshot().has(binding.sessionId) }
+      : ui.sessionStatus.getSnapshot().get(binding.sessionId)
     if (state.removed || state.openState === 'error') { store.setActivity('idle', '会话暂时不可用'); return }
     if (status?.pendingInteraction) { store.setActivity('waiting'); return }
     if ((status?.running ?? state.running) && !terminal) { store.setActivity(textSeen ? 'writing' : 'thinking'); return }
@@ -76,7 +86,7 @@ export function watchSession(host: SessionHost, store: CompanionStore): () => vo
     sync()
   }
   const offList = host.sessions.list.subscribe(connect)
-  const offStatus = host.uiSession.sessionStatus.subscribe(sync)
+  const offStatus = statusSource.subscribe(sync)
   const offConnection = host.connection.generation.subscribe(() => {
     const next = host.connection.generation.getSnapshot()
     if (next === generation) return

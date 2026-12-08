@@ -21,7 +21,7 @@ export function NovelToolCard(props: ToolCallViewProps & { host?: ClientHost }) 
   const panelId = useId()
   const [view, setView] = useState<'result' | 'raw'>('result')
   const [fileError, setFileError] = useState('')
-  const fileRequest = useRef<AbortController>()
+  const fileRequest = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => fileRequest.current?.abort(), [props.sessionId])
   const requestId = props.toolName === 'novel_editor_suggest' ? editorRequestId(props) : undefined
   const [revision, setRevision] = useState(0)

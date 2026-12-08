@@ -474,7 +474,7 @@ export function FocusEditor({ identity, buffer, store, sessionId, bufferKey, mem
       if (!settled) claimed.undo()
     }
   }, [buffer.saved, memory, pushToast])
-  const noticeSeen = useRef<string>()
+  const noticeSeen = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (notice && notice !== noticeSeen.current && notice !== '文档已保存' && notice !== '文档没有变化') pushToast(notice)
     noticeSeen.current = notice

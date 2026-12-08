@@ -16,14 +16,15 @@ afterEach(() => vi.unstubAllGlobals())
 describe('编辑器会话与保存竞态', () => {
   it('打开成功才通知原生侧栏，每次打开均可重新显示且保留未保存缓冲', async () => {
     const reveal = vi.fn(), store = createEditorStore(reveal)
-    request.mockResolvedValueOnce(doc())
+    request.mockResolvedValueOnce(doc()).mockResolvedValueOnce(doc())
     await store.open('one', doc().ref)
     const key = fileKey(doc().ref)
     store.updateBuffer('one', key, { text: '未保存内容' })
     store.cancelOpen('one')
     await store.open('one', doc().ref)
     expect(reveal.mock.calls).toEqual([['one'], ['one']])
-    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenNthCalledWith(2, 'one', 'read', { ref: doc().ref })
     expect(store.get('one').buffers[key]?.text).toBe('未保存内容')
   })
   it('关闭期间取消未完成的打开，不让迟到结果重新展开侧栏', async () => {

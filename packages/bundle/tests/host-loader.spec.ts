@@ -72,7 +72,7 @@ function linkHostDependencies(fixtureRoot: string) {
   } else {
     const host = loadSourceHost(source)
     fs.mkdirSync(path.join(fixtureRoot, 'node_modules', '@deepseek-ai'), { recursive: true })
-    for (const name of ['cordis', 'dsh-tools', 'dsh-tool-executor-native', 'dsh-llm', 'dsh-credentials', 'dsh-skill-filesystem']) {
+    for (const name of ['cordis', 'dsh-tools', host.registryRoots ? 'dsh-tool-registry-ptc' : 'dsh-tool-executor-native', 'dsh-llm', 'dsh-session', 'dsh-credentials', 'dsh-skill-filesystem']) {
       fs.symlinkSync(host.get(`@deepseek-ai/${name}`).directory, path.join(fixtureRoot, 'node_modules', '@deepseek-ai', name), 'junction')
     }
   }
@@ -102,7 +102,7 @@ beforeAll(async () => {
     platform: 'node',
     target: 'node20',
     format: 'esm',
-    external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tool-executor-native', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
+    external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tool-executor-native', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
     legalComments: 'none',
     banner: { js: "import { createRequire as __createRequire } from 'node:module'\nconst require = __createRequire(import.meta.url)" },
   })
@@ -189,6 +189,31 @@ describe('真实 DSH Loader 验收（独立进程）', () => {
       expect(result.saveInspection).toMatchObject({ notificationReceived: true, nativeReadCalls: 2, impactReferences: ['大纲/故事骨架.md'], noAutomaticWrites: true })
     } finally { removeSync(loopRoot) }
   }, 60000)
+
+  it('PTC 主控通过显式根执行受信单文件设计写入、观察保护与撤权边界', async () => {
+    const ptcWriteRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-ptc-write-'))
+    try {
+      linkHostDependencies(ptcWriteRoot)
+      for (const file of ['native-write-core.mjs', 'embedding-provider.mjs', 'scenes.mjs', 'reranking.mjs']) fs.copyFileSync(path.join(root, file), path.join(ptcWriteRoot, file))
+      fs.mkdirSync(path.join(ptcWriteRoot, 'lib'))
+      fs.copyFileSync(path.join(root, 'lib/webnovel.mjs'), path.join(ptcWriteRoot, 'lib/webnovel.mjs'))
+      fs.copyFileSync(path.join(root, 'lib/preset.mjs'), path.join(ptcWriteRoot, 'lib/preset.mjs'))
+      fs.cpSync(path.join(packageRoot, 'skills'), path.join(ptcWriteRoot, 'skills'), { recursive: true })
+      await run(process.execPath, [path.join(packageRoot, 'tests/fixtures/host-loader.mjs'), ptcWriteRoot, path.join(ptcWriteRoot, 'lib/webnovel.mjs'), 'ptc-native-write'], {
+        cwd: ptcWriteRoot, env: { ...process.env, DSH_HOME: path.join(ptcWriteRoot, '.dsh'), DSH_AGENTS_HOME: path.join(ptcWriteRoot, '.agents'), DSH_TELEMETRY_DISABLED: '1' },
+        timeout: 55_000, windowsHide: true, maxBuffer: 2 * 1024 * 1024,
+      }).catch(error => {
+        const partial = path.join(ptcWriteRoot, 'report.json')
+        throw new Error(fs.existsSync(partial) ? fs.readFileSync(partial, 'utf8') : 'ptc-native-write fixture failed before report', { cause: error })
+      })
+      const result = JSON.parse(fs.readFileSync(path.join(ptcWriteRoot, 'report.json'), 'utf8'))
+      for (const entry of Object.values(result.checks) as Array<{ ok: boolean; error?: string }>) expect(entry, entry.error).toEqual({ ok: true })
+      expect(result.ptcNativeWrites).toMatchObject({
+        unreadRejected: true, newWorldbookCreated: true, designTargetsCommitted: 7,
+        authorSaveInvalidated: true, concurrentRaceRejected: true, saveLoopConcluded: true, boundariesVerified: true,
+      })
+    } finally { removeSync(ptcWriteRoot) }
+  }, 65_000)
 
   for (const name of checks) {
     it(name, () => {

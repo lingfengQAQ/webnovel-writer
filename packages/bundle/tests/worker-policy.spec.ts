@@ -20,6 +20,20 @@ it('恢复只认首条自身任务标记，忽略父历史、材料及后续改�
   expect(roleOf(['<!-- scriptor-worker:v1:review -->\n本次任务', '<!-- scriptor-worker:v1:drafting -->\n后续消息'])).toBe('review')
 })
 
+it('alpha 只从首条确属父会话的原生转发任务恢复角色', () => {
+  const text = '<!-- scriptor-worker:v1:review -->\n本次审读'
+  const relay = (senderSessionId: string, body: string, form = 'relay') => ({ type: 'user/message', data: {
+    source: { kind: 'agent-message', form, senderSessionId }, content: [{ type: 'text', text: 'Agent parent sent a message: ' }, { type: 'text', text: body }],
+  } })
+  const recovered = (...events: ReturnType<typeof relay>[]) => writingRoleOf({ id: 'child', session: {
+    header: { parentSession: 'parent' }, seq: events.length, eventAt: (seq: number) => events[seq],
+  } } as never)
+  expect(recovered(relay('parent', text))).toBe('review')
+  expect(recovered(relay('stranger', text), relay('parent', text))).toBeUndefined()
+  expect(recovered(relay('parent', text, 'notice'))).toBeUndefined()
+  expect(recovered(relay('parent', '普通任务'), relay('parent', text))).toBeUndefined()
+})
+
 it('原生 subagent 显式角色、普通同级隔离及持久恢复', async () => {
   const packageRoot = path.resolve(__dirname, '..')
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-worker-policy-'))
@@ -29,7 +43,7 @@ it('原生 subagent 显式角色、普通同级隔离及持久恢复', async () 
     else {
       const host = loadSourceHost(source)
       fs.mkdirSync(path.join(root, 'node_modules/@deepseek-ai'), { recursive: true })
-      for (const name of ['cordis', 'dsh-tools', 'dsh-tool-executor-native', 'dsh-llm', 'dsh-credentials', 'dsh-skill-filesystem']) {
+      for (const name of ['cordis', 'dsh-tools', host.registryRoots ? 'dsh-tool-registry-ptc' : 'dsh-tool-executor-native', 'dsh-llm', 'dsh-session', 'dsh-credentials', 'dsh-skill-filesystem']) {
         fs.symlinkSync(host.get(`@deepseek-ai/${name}`).directory, path.join(root, 'node_modules/@deepseek-ai', name), 'junction')
       }
     }
@@ -45,7 +59,7 @@ it('原生 subagent 显式角色、普通同级隔离及持久恢复', async () 
         reranking: path.join(packageRoot, '../embedding-provider/src/reranking.ts'),
       },
       outdir: root, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', target: 'node20', format: 'esm',
-      external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tool-executor-native', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
+      external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tool-executor-native', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
       banner: { js: "import { createRequire as __createRequire } from 'node:module'\nconst require = __createRequire(import.meta.url)" },
     })
     await promisify(execFile)(process.execPath, [path.join(packageRoot, 'tests/fixtures/host-loader.mjs'), root,

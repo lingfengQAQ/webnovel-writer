@@ -102,8 +102,17 @@ describe('真实书房目录服务', () => {
   })
 })
 
-async function serve(followup = vi.fn(), indexing?: BookIndexManager, editorRequests = new EditorRequestHub()) {
-  const agent = { id: 'main', status: 'idle' as string, session: { header: { cwd: root } }, followup }
+async function serve(
+  followup = vi.fn(),
+  indexing?: BookIndexManager,
+  editorRequests = new EditorRequestHub(),
+  policy?: { resolve(): { workspaceRoot: string } },
+  workingDirectory?: { get(): string },
+) {
+  const agent = {
+    id: 'main', status: 'idle' as string, session: { header: { cwd: root } }, followup,
+    ctx: { get: (name: string) => name === 'sandboxPolicy' ? policy : name === 'workingDirectory' ? workingDirectory : undefined },
+  }
   const child = { ...agent, id: 'child' }
   const runtime: StudyWebRuntime = {
     agents: { get: id => id === 'main' ? agent : id === 'child' ? child : undefined, roots: () => [agent] },
@@ -172,6 +181,65 @@ describe('已通过宿主认证的书房 Fetch 保存和原生通知入口', () 
     const promoted = await post('save', { ...send, submitForReview: true })
     expect(promoted.body.value).toMatchObject({ changed: true, document: { badge: '待审稿', reviewRisks: [] } })
     expect(service.read({ space, path: pathPrefix + '稿1.md' }).badge).toBe('备选稿')
+  })
+
+  it('工作区切换拒绝缺失路径与旧缓冲，仅放行当前路径（覆盖保存、重试提交与通知）', async () => {
+    const linked = path.join(root, '另一个工作区')
+    const ref = { space: 'book:fog', path: '作品契约/契约.md' }
+    const original = new StudyService(root).read(ref)
+    put(path.join('另一个工作区', '雾港', ref.path), fs.readFileSync(original.absolutePath, 'utf8'))
+    let active = linked
+    const followup = vi.fn().mockImplementationOnce(() => { throw new Error('queue unavailable') })
+    const { post } = await serve(followup, undefined, undefined, { resolve: () => ({ workspaceRoot: active }) })
+    const next = new StudyService(linked).read(ref)
+    expect(next.hash).toBe(original.hash)
+    const save = (expectedPath: string | undefined, operationId: string) => post('save', {
+      ref, ...(expectedPath === undefined ? {} : { expectedPath }), hash: original.hash, body: '新工作树的修改', operationId, cwd: root,
+    })
+    // 1. Missing expectedPath is rejected on hosts that can switch workspace roots.
+    const missingSave = await save(undefined, 'missing-expected-path')
+    expect(missingSave.status).toBe(400)
+    expect(missingSave.body.code).toBe('invalid-document')
+    expect(new StudyService(linked).read(ref).hash).toBe(original.hash)
+    // 2. Stale expectedPath from the previous workspace is rejected even when hash matches.
+    const staleSave = await save(original.absolutePath, 'stale-workspace-buffer')
+    expect(staleSave.status).toBe(409)
+    expect(staleSave.body.code).toBe('conflict')
+    expect(new StudyService(linked).read(ref).hash).toBe(original.hash)
+    // 3. Matching current expectedPath succeeds.
+    const okSave = await save(next.absolutePath, 'save-current-workspace')
+    expect(okSave.status).toBe(200)
+    expect(new StudyService(linked).read(ref).body).toContain('新工作树的修改')
+    const savedDoc = okSave.body.value.document
+    // Same 3-way identity guard applies to retry-commit and notify.
+    const missingRetry = await post('retry-commit', { ref, hash: savedDoc.hash, operationId: okSave.body.value.operationId })
+    expect(missingRetry.status).toBe(400)
+    expect(missingRetry.body.code).toBe('invalid-document')
+    const staleRetry = await post('retry-commit', { ref, expectedPath: original.absolutePath, hash: savedDoc.hash, operationId: okSave.body.value.operationId })
+    expect(staleRetry.status).toBe(409)
+    expect(staleRetry.body.code).toBe('conflict')
+    const currentRetry = await post('retry-commit', { ref, expectedPath: savedDoc.absolutePath, hash: savedDoc.hash, operationId: okSave.body.value.operationId })
+    expect(currentRetry.status).toBe(200)
+
+    const missingNotify = await post('notify', { ref, hash: savedDoc.hash, operationId: okSave.body.value.operationId })
+    expect(missingNotify.status).toBe(400)
+    expect(missingNotify.body.code).toBe('invalid-document')
+    const staleNotify = await post('notify', { ref, expectedPath: original.absolutePath, hash: savedDoc.hash, operationId: okSave.body.value.operationId })
+    expect(staleNotify.status).toBe(409)
+    expect(staleNotify.body.code).toBe('conflict')
+    const currentNotify = await post('notify', { ref, expectedPath: savedDoc.absolutePath, hash: savedDoc.hash, operationId: okSave.body.value.operationId })
+    expect(currentNotify.status).toBe(200)
+    expect(currentNotify.body.value.notification).toBe('delivered')
+
+    active = root
+    const restored = await post('read', { ref })
+    expect(restored.body.value).toMatchObject({ absolutePath: original.absolutePath, hash: original.hash })
+
+    // workingDirectory-backed alpha.4 sessions (without sandboxPolicy) also require expectedPath.
+    const wdServed = await serve(vi.fn(), undefined, undefined, undefined, { get: () => root })
+    expect((await wdServed.post('save', { ref, hash: original.hash, body: '无路径不得写入', operationId: 'wd-missing-workspace-path' })).status).toBe(400)
+    expect((await wdServed.post('save', { ref, expectedPath: next.absolutePath, hash: original.hash, body: '旧路径不得写入', operationId: 'wd-stale-workspace-path' })).status).toBe(409)
+    expect((await wdServed.post('save', { ref, expectedPath: original.absolutePath, hash: original.hash, body: '当前路径允许写入', operationId: 'wd-current-workspace-path' })).status).toBe(200)
   })
   it('rc.3没有roots时只接纳确切存活的普通会话，普通fork不按parentSession误拒', async () => {
     const main = { id: 'main', session: { header: { cwd: root } }, followup: vi.fn() }

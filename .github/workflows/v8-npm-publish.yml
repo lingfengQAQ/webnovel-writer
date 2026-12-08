@@ -54,7 +54,7 @@ jobs:
         run: git merge-base --is-ancestor HEAD origin/v8
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.21.0'
+          node-version: '24.22.3'
           registry-url: https://registry.npmjs.org/
       - name: Install pinned npm
         if: github.event_name != 'workflow_dispatch' || inputs.phase != 'verify'
@@ -97,7 +97,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.21.0'
+          node-version: '24.22.3'
       - name: Download the exact release assets
         working-directory: source
         env:

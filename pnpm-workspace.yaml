@@ -9,21 +9,19 @@ overrides:
   'vite@>=8.3.0 <8.3.3': '8.3.3'
   # GHSA-mrhx-c7xc-m3w5: patch Zod 4 in the development SDK dependency graph.
   'zod@>=4.0.0 <4.6.6': '4.6.6'
-  # GHSA-xjj6-f33q-929c, GHSA-4w7w-5xrc-9h26, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm:
-  # patch only the pinned development SDK's proxy dependency; DSH supplies its own runtime.
-  '@deepseek-ai/dsh-http-proxy@0.2.2-rc.5>undici': '8.12.2'
   # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh: patch eslint's dev-only cross-spawn on Windows.
   'cross-spawn@>=7.0.0 <7.1.2': '7.1.2'
-  # GHSA-37g9-w4hg-h9qr: patch the pinned dev SDK gateway's ws dependency; DSH supplies its own runtime.
-  '@deepseek-ai/dsh-api-gateway@0.2.2-rc.5>ws': '8.23.1'
 # GHSA-fc5q-39xc-vjpf (picomatch <=4.0.7 in eslint/vitest devDependencies) currently has no upstream patched release (first_patched_version: null); replace with an override once a fix is published.
 audit:
   ignore:
     - GHSA-fc5q-39xc-vjpf
 # pnpm 10+ 默认阻断依赖构建脚本；仅放行构建/测试确实需要的原生组件
 allowBuilds:
+  # 仅开发测试链由 dsh-ptc-runtime-node 间接带入，不进入插件产物；测试仅走非 PTY 子进程。
+  '@deepseek-ai/dsh-subprocess-local': false
   esbuild: true
   koffi: true
+  node-pty: false
 minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-agent-default-model@0.2.1-rc.3 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5'
   - '@deepseek-ai/dsh-agent-loop@0.2.1-rc.3 || 0.2.2-rc.3 || 0.2.2-rc.4 || 0.2.2-rc.5'

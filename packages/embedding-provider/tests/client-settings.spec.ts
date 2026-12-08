@@ -64,7 +64,10 @@ afterEach(async () => {
   })
 })
 
-function setupHost(options?: { packages?: readonly { name: string; rows?: readonly { rowId: string }[] }[] }) {
+function setupHost(options?: {
+  packages?: readonly { name: string; rows?: readonly { rowId: string }[] }[]
+  catalogSource?: 'models' | 'legacy-session' | 'both'
+}) {
   const rowConfigs = new Map<string, RegisteredRow>()
   const footers = new Map<string, RegisteredFooter>()
   const scopes = {
@@ -80,6 +83,15 @@ function setupHost(options?: { packages?: readonly { name: string; rows?: readon
     ok: true as const,
     value: Object.fromEntries(refs.map(ref => [ref, { configured: true, writable: true }])),
   }))
+  const modelsCatalog = vi.fn(async () => ({
+    ok: true as const,
+    value: { groups: [{ id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] }], failures: [] },
+  }))
+  const legacySessionCatalog = vi.fn(async () => ({
+    ok: true as const,
+    value: { groups: [{ id: 'legacy', name: 'Legacy Host', models: [{ id: 'legacy-model', name: 'Legacy Model' }] }], failures: [] },
+  }))
+  const catalogSource = options?.catalogSource ?? 'both'
   const host = {
     effect(fn: () => unknown) {
       fn()
@@ -87,13 +99,11 @@ function setupHost(options?: { packages?: readonly { name: string; rows?: readon
     },
     get(name: string) {
       if (name === 'pluginNavigation') return { openBundle }
-      if (name === 'remote.session') {
-        return {
-          modelCatalog: vi.fn(async () => ({
-            ok: true as const,
-            value: { groups: [{ id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] }], failures: [] },
-          })),
-        }
+      if (name === 'remote.models' && catalogSource !== 'legacy-session') {
+        return { catalog: modelsCatalog }
+      }
+      if (name === 'remote.session' && catalogSource !== 'models') {
+        return { modelCatalog: legacySessionCatalog }
       }
       return undefined
     },
@@ -136,10 +146,27 @@ function setupHost(options?: { packages?: readonly { name: string; rows?: readon
     },
   }
   apply(host as unknown as Context)
-  return { host, rowConfigs, footers, scopes, openBundle, setView, setCredential }
+  return { host, rowConfigs, footers, scopes, openBundle, setView, setCredential, modelsCatalog, legacySessionCatalog }
 }
 
 describe('检索增强插件管理页配置与模型设置页轻提示', () => {
+  it('alpha.4 优先读取 remote.models.catalog，旧宿主回退 remote.session.modelCatalog', async () => {
+    const modern = setupHost({ catalogSource: 'models' })
+    const ModernPage = modern.rowConfigs.get('@linfengqaqtat/dsh-scriptor-full#webnovel-scenes')!
+    let r1!: ReactTestRenderer
+    await act(async () => { r1 = create(React.createElement(ModernPage, { view: 'page' })) })
+    renderers.push(r1)
+    expect(modern.modelsCatalog).toHaveBeenCalledTimes(1)
+    expect(modern.legacySessionCatalog).not.toHaveBeenCalled()
+
+    const legacy = setupHost({ catalogSource: 'legacy-session' })
+    const LegacyPage = legacy.rowConfigs.get('@linfengqaqtat/dsh-scriptor-full#webnovel-scenes')!
+    let r2!: ReactTestRenderer
+    await act(async () => { r2 = create(React.createElement(LegacyPage, { view: 'page' })) })
+    renderers.push(r2)
+    expect(legacy.modelsCatalog).not.toHaveBeenCalled()
+    expect(legacy.legacySessionCatalog).toHaveBeenCalledTimes(1)
+  })
   it('图谱和场景设置只展示模型与超时，不展示额度字段', async () => {
     const { rowConfigs } = setupHost()
     for (const kind of ['graph', 'scenes']) {

@@ -20,6 +20,22 @@ function deferred<T>() {
 }
 
 describe('editor save recovery collision', () => {
+  it('reopens the active worktree even if the file hash matches, without discarding a dirty draft', async () => {
+    const ref: FileRef = { space: 'shared', path: '笔记.md' }
+    const document = { ref, name: '笔记.md', owner: 'shared', absolutePath: '/original/笔记.md', hash: 'same', body: '原文' } as StudyDocument
+    const linked = { ...document, absolutePath: '/linked/笔记.md' }
+    const store = createEditorStore(), key = fileKey(ref)
+    vi.mocked(callStudy).mockResolvedValueOnce(document).mockResolvedValueOnce(linked)
+    await store.open('clean', ref)
+    await store.open('clean', ref)
+    expect(store.get('clean').buffers[key]?.document.absolutePath).toBe(linked.absolutePath)
+    vi.mocked(callStudy).mockResolvedValueOnce(document).mockResolvedValueOnce(linked)
+    await store.open('dirty', ref)
+    store.updateBuffer('dirty', key, { text: '未保存的编辑' })
+    await store.open('dirty', ref)
+    expect(store.get('dirty').buffers[key]).toMatchObject({ text: '未保存的编辑', document, disk: linked })
+    store.dispose()
+  })
   it('F01 preserves both dirty buffers when a lost-response receipt targets an open edited draft', async () => {
     const ws = fs.mkdtempSync(path.join(scratch, 'case-'))
     const root = path.join(ws, '作品')

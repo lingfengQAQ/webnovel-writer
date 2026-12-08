@@ -44,7 +44,7 @@ export function RelationshipGraph({ sessionId, space, store, refresh, host, pref
   const options: GraphReaderRequest = { reader: preferences.defaultGraphPerspective === 'reader', unknown: preferences.defaultGraphShowUnknown,
     plans: preferences.defaultGraphShowPlans, ...request }
   const data = useStudy<GraphReaderView>(sessionId, 'graph-view', { space, ...options }, refresh + version)
-  const prior = useRef<GraphReaderView>()
+  const prior = useRef<GraphReaderView | undefined>(undefined)
   if (data.value) prior.current = data.value
   const view = data.value ?? prior.current
   useEffect(() => {

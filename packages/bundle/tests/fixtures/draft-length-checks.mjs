@@ -8,7 +8,7 @@ const SOURCE = 'plugin:webnovel-draft-length'
 const feedback = result => (result.additionalContexts ?? []).filter(message => message.source.kind === SOURCE)
 const data = message => JSON.parse(message.content[0].text.split('\n')[1])
 
-export async function checkDraftLength({ root, book, workspace, ctx, service, check, report, host, execute, toggle, settingsProfile }) {
+export async function checkDraftLength({ root, book, workspace, ctx, service, check, report, host, registryRoots = Boolean(host?.registryRoots), execute, toggle, settingsProfile }) {
   const core = await import(pathToFileURL(path.join(root, 'native-write-core.mjs')).href)
   const { LlmAdapter, createUserMessage } = await import(host === undefined ? '@deepseek-ai/dsh-llm' : pathToFileURL(host.entry('@deepseek-ai/dsh-llm')).href)
   core.seedMinDesign(book)
@@ -36,23 +36,32 @@ export async function checkDraftLength({ root, book, workspace, ctx, service, ch
   const done = [{ type: 'block-start', index: 0, blockType: 'text' }, { type: 'text-delta', index: 0, text: '完成' },
     { type: 'block-end', index: 0, block: { type: 'text', text: '完成' } }, { type: 'finish', reason: { kind: 'stop' } }]
   let steps = []
+  let streamError
   const seen = []
   class Adapter extends LlmAdapter {
     async * stream(options) {
       seen.push(options)
       const step = steps.shift()
-      assert.ok(step, 'unexpected model request')
-      for (const chunk of step(options)) yield chunk
+      try {
+        assert.ok(step, 'unexpected model request')
+        for (const chunk of step(options)) yield chunk
+      } catch (error) {
+        streamError ??= error
+        throw error
+      }
     }
   }
   const adapter = new Adapter()
   service('llm').registerAdapter(['length-fixture'], adapter)
   const receipts = options => options.messages.filter(message => message.source?.kind === SOURCE)
   const complete = (context, agent, message) => new Promise((resolve, reject) => {
+    streamError = undefined
     const timer = setTimeout(() => { off(); reject(new Error('draft feedback turn timed out')) }, 10000)
     const off = context.on('agent/status', ({ agent: subject, status }) => {
       if (subject !== agent || status !== 'idle') return
-      clearTimeout(timer); off(); resolve()
+      clearTimeout(timer); off()
+      if (streamError !== undefined) reject(streamError)
+      else resolve()
     })
     agent.followup(createUserMessage({ content: [{ type: 'text', text: message }], source: { kind: 'user' } }))
   })
@@ -158,7 +167,7 @@ export async function checkDraftLength({ root, book, workspace, ctx, service, ch
   await check('PTC 原生派发只向下一请求附加一次回执', async () => {
     // Only the program execution substrate is a fixture. The tools/PTC bridge,
     // nested policies, deferred contexts and AgentLoop are the real host.
-    ctx.provide('ptcRuntime', {
+    if (!registryRoots) ctx.provide('ptcRuntime', {
       language: 'typescript', isolation: 'in-process-fixture', executionInstructions: '',
       resolve: request => ({ ...request, cwd: request.cwd ?? workspace, timeoutMs: null }),
       async run(spec) {
@@ -169,17 +178,24 @@ export async function checkDraftLength({ root, book, workspace, ctx, service, ch
         } catch (error) { return { logs: [], error: { kind: 'exception', message: String(error) } } }
       },
     })
-    const { PtcExecutor } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-executor-ptc')).href : '@deepseek-ai/dsh-tool-executor-ptc')
+    const rootPackage = registryRoots ? '@deepseek-ai/dsh-tool-registry-ptc' : '@deepseek-ai/dsh-tool-executor-ptc'
+    const ptcHost = await import(host ? pathToFileURL(host.entry(rootPackage)).href : rootPackage)
     const mode = child.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
-      scope.tools.setExecutor(new PtcExecutor(scope))
+      if (registryRoots) new ptcHost.PtcToolRegistry(scope, { name: 'run_code' }).mountRoot()
+      else scope.tools.setExecutor(new ptcHost.PtcExecutor(scope))
     })
     try {
+      if (registryRoots) await mode.await()
       const countBefore = receipts(seen.at(-1)).length
       const args = { file_path: path.join(directory, '稿5.md'), content: '甲乙𠮷' }
-      steps = [() => call('run_code', { code: `await tools.write(${JSON.stringify(args)}); return "saved"`, description: '保存草稿' }),
+      const code = registryRoots
+        ? `inspect(await tools.write(${JSON.stringify(args)}))`
+        : `await tools.write(${JSON.stringify(args)}); return "saved"`
+      steps = [() => call('run_code', { code, description: '保存草稿' }),
         options => { assert.equal(receipts(options).length, countBefore + 1); return done }]
       await complete(ctx, child.agent, '通过 PTC 保存一次。')
       assert.equal(steps.length, 0)
+      assert.equal(fs.existsSync(args.file_path), true)
       report.draftLength.ptcReceivedOnce = true
     } finally { await mode.dispose() }
   })

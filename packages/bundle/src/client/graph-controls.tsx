@@ -13,7 +13,7 @@ export function GraphControls({ graph, sessionId, space, host, changed, openSour
   const [preview, setPreview] = useState<{ action: string; value: GraphPreview }>(), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [details, setDetails] = useState(false)
   const [inspection, setInspection] = useState<{ value: BookInspection; fingerprint?: string }>()
-  const controller = useRef<AbortController>()
+  const controller = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => controller.current?.abort(), [])
   const state = graph.index?.state
   const inspect = async () => {
