@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
+import { workerNative } from './host-tools'
 import type { AgentLike } from './novel-tools'
-import type { WritingRole } from './writing-delegation'
+import { writingRoleOf, type WritingRole } from './writing-delegation'
 
 export const WORKER_POLICY_SECTION = 'webnovel.worker-policy'
 export const WORKER_FILE_TOOLS = ['read', 'glob', 'grep', 'write', 'edit'] as const
@@ -71,15 +71,16 @@ export function attachWorkerPolicyToAgent(agent: AgentLike, role: WritingRole): 
       })
       // PTC's reserved run_code is added after ordinary tool restrictions.
       // Production workers use native file tools; keep the parent's PTC intact.
-      yield scope.tools.setExecutor(new NativeToolExecutor(scope))
-      yield scope.tools.guard(exec => exec.agent === agent && !allowedTools.has(exec.name)
-        && scope.tools.get(exec.name, exec.agent) !== undefined
+      const native = workerNative(scope, agent as Parameters<typeof scope.tools.get>[1])
+      yield native.stop
+      yield scope.tools.guard(exec => exec.agent === agent && (writingRoleOf(agent) !== role || !allowedTools.has(exec.name)
+        && ('definition' in exec ? exec.definition !== undefined : scope.tools.get(exec.name, exec.agent) !== undefined))
         ? '当前写作角色不允许使用此工具；请报告限制并交回主控。' : undefined)
       let offRestriction: (() => void) | undefined
       const refresh = () => {
         offRestriction?.()
         offRestriction = undefined
-        const allow = scope.tools.schemas(agent as Parameters<typeof scope.tools.schemas>[0])
+        const allow = native.entries()
           .map(tool => tool.name).filter(name => allowedTools.has(name))
         offRestriction = scope.tools.restrict({ allow })
       }

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { root as sourceRoot } from './version.mjs'
 import { packageFiles } from './tar.mjs'
+import { smokeHost } from './dsh-compatibility.mjs'
 
 const fromRegistry = process.argv.includes('--registry')
 const rawArgs = process.argv.slice(2).filter(value => value !== '--' && value !== '--registry')
@@ -14,18 +15,25 @@ const positional = []
 let companion
 let rootArg
 let sourceArg
+let requestedHost
 for (let i = 0; i < rawArgs.length; i += 1) {
   if (rawArgs[i] === '--companion') { companion = path.resolve(rawArgs[++i]); continue }
   if (rawArgs[i] === '--root') { rootArg = path.resolve(rawArgs[++i]); continue }
   if (rawArgs[i] === '--source') { sourceArg = path.resolve(rawArgs[++i]); continue }
+  if (rawArgs[i] === '--host-version') {
+    assert.ok(!fromRegistry && requestedHost === undefined && rawArgs[i + 1] && !rawArgs[i + 1].startsWith('-'), '--host-version requires one exact version in tarball mode')
+    requestedHost = rawArgs[++i]
+    continue
+  }
   positional.push(rawArgs[i])
 }
-assert.ok(positional[0], 'Usage: pnpm release:smoke <main.tgz> [embedding.tgz] [meta.tgz] [--registry] [--companion <companion.tgz>] [--root <new-directory>] [--source <source-root>]')
+assert.ok(positional[0], 'Usage: pnpm release:smoke <main.tgz> [embedding.tgz] [meta.tgz] [--registry | --host-version <version>] [--companion <companion.tgz>] [--root <new-directory>] [--source <source-root>]')
 const main = path.resolve(positional[0])
 const embedding = positional[1] ? path.resolve(positional[1]) : undefined
 const meta = positional[2] ? path.resolve(positional[2]) : undefined
 const effectiveSourceRoot = sourceArg ?? sourceRoot
 const effectiveBaseline = JSON.parse(fs.readFileSync(path.join(effectiveSourceRoot, 'dsh-baseline.json'), 'utf8'))
+const hostTarget = smokeHost(effectiveBaseline, requestedHost)
 const root = rootArg ?? fs.mkdtempSync(path.join(os.tmpdir(), 'scriptor-install-'))
 for (const checkout of [sourceRoot, effectiveSourceRoot]) {
   assert.ok(root !== checkout && !root.startsWith(checkout + path.sep), 'Use an isolated directory outside the source checkout')
@@ -56,7 +64,7 @@ const permissionGrants = access => {
 const npmCandidates = [process.env.NPM_CLI_ENTRY, path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'), path.resolve(path.dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js')].filter(Boolean)
 const npm = npmCandidates.find(file => fs.existsSync(file))
 assert.ok(npm, 'npm-cli.js was not found; set NPM_CLI_ENTRY to the installed npm CLI')
-const report = { ok: false, node: process.version, packageSha256: createHash('sha256').update(fs.readFileSync(main)).digest('hex'), checks: {} }
+const report = { ok: false, node: process.version, hostVersion: hostTarget.version, hostPackageManager: hostTarget.packageManager, packageSha256: createHash('sha256').update(fs.readFileSync(main)).digest('hex'), checks: {} }
 const reportPath = path.join(root, 'install-report.json')
 const log = (name, output) => { fs.writeFileSync(path.join(root, `${name}.log`), output); console.log(`[install] ${name}`) }
 const packageSpec = file => {
@@ -67,14 +75,13 @@ let fixtureRegistry
 let fixtureRegistryUrl
 try {
   // Hosted Windows runners with a cold npm cache reached ~15 minutes for the DSH tree; give the network/unpack step 25 minutes without weakening checks.
-  log('install-host', run(npm, ['install', '--prefix', host, '--save-exact', '--no-audit', '--no-fund', `@deepseek-ai/dsh@${effectiveBaseline.registry.version}`, 'pnpm@11.27.1'], host, 25 * 60 * 1000))
+  log('install-host', run(npm, ['install', '--prefix', host, '--save-exact', '--no-audit', '--no-fund', `@deepseek-ai/dsh@${hostTarget.version}`, hostTarget.packageManager], host, 25 * 60 * 1000))
   const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
   env[pathKey] = path.join(host, 'node_modules/.bin') + path.delimiter + (env[pathKey] ?? '')
-  report.hostPackageManager = 'pnpm@11.27.1'
   const require = createRequire(path.join(host, 'package.json'))
   const hostAnchor = require.resolve('@deepseek-ai/dsh/package.json')
   const cli = path.join(path.dirname(hostAnchor), 'lib/bin.js')
-  assert.equal(run(cli, ['--version']).trim(), effectiveBaseline.registry.version)
+  assert.equal(run(cli, ['--version']).trim(), hostTarget.version)
   report.checks.freshHost = true
   log('web-profile', run(cli, ['--profile', 'scriptor-test', '--from-default-profile', 'web', '--dump-config']))
   const copiedMain = path.join(root, 'main.tgz')

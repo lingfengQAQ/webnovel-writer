@@ -22,7 +22,7 @@ import z from '@deepseek-ai/schemastery'
 import { attachFileGateToAgent } from './gates'
 import { attachDraftLengthFeedbackToAgent } from './draft-length-feedback'
 import { attachWorkerPolicyToAgent } from './worker-policy'
-import { attachWritingDelegationToAgent, writingRoleOf } from './writing-delegation'
+import { acceptWritingTask, attachWritingDelegationToAgent, discardWritingTask, installingWritingRole, noteWritingCreation } from './writing-delegation'
 import { isLiveMainAgent, isWritingAgent, writingCapabilityOf, type MainAgentRegistry, type WritingCapability } from './agent-mode'
 import { uniqueBookRoot, scanBooks } from './bookshelf'
 import { attachStatusToAgent, type SystemPromptLike } from './status-context'
@@ -32,9 +32,12 @@ import { createNovelTools, type NovelToolDefinition, type ToolExecContext, type 
 import type { AskFn, EmbeddingProvider } from '@webnovel/core'
 import { EditorRequestHub } from './study/editor-requests'
 import { attachStudyWeb, notifySaved } from './study/web'
+import { sessionWorkspaceDirectory } from './session-workspace'
 import { StudyService } from './study/service'
-import { createNativeWriteBridge, nativeToolRuntime } from './native-write'
+import { createNativeWriteBridge, nativeToolRuntime, trustedWriteRuntime } from './native-write'
 export { nativeToolRuntime } from './native-write'
+export { mountWritingPtcRoot } from './host-tools'
+import { hostAdmission, type HostAdmission, type HostEnvironment, type HostToolParent } from './host-tools'
 import { BookIndexManager } from './indexing/manager'
 import type { SceneProvider, RerankingProvider } from '@webnovel/core'
 import { indexFailureMessage } from './indexing/notifications'
@@ -233,11 +236,9 @@ export function bookRootOfBookId(bookId: string): string | undefined {
 /**
  * 会话所附工作区的根（D10 修正，2026-09-05）：web 宿主注册表可有多条（作者的其他工作区），
  * 全局认领「注册表第一条」会与宿主会话所附工作区脱钩——工具解析不到书、门禁围错根。
- * dsh 的机械结论（R12）：workspaceRoot 由调用会话的不可变 cwd 派生——本插件的
- * 书解析/门禁/状态注入一律优先用会话 cwd，全局认领只作无会话上下文的兜底。
  */
 export function agentWorkspaceRoot(agent: AgentLike | undefined): string | undefined {
-  const cwd = agent?.session?.header?.cwd
+  const cwd = sessionWorkspaceDirectory(agent)
   // dsh 运行时对齐批(2026-09-06):会话 cwd canonical 化——别名路径/盘符大小写/
   // `\\?\` 形态与后续门禁、书架扫描共用同一比较形态。
   if (typeof cwd === 'string' && cwd !== '') {
@@ -320,14 +321,15 @@ function isMainAgent(agent: AgentLike): boolean {
 }
 
 /** dsh ToolRunContext 到窄投影 ToolExecContext 的全字段透传（运行时对齐批）。 */
-interface DshToolExec {
+interface DshToolExec extends HostAdmission {
   readonly agent?: unknown
   readonly name?: string
   readonly arguments?: unknown
   readonly callId?: string
   readonly rootCallId?: string
   readonly token?: ToolExecutionToken
-  readonly parent?: symbol
+  readonly parent?: HostToolParent
+  readonly environment?: HostEnvironment
   readonly signal?: AbortSignal
   deferContext?(context: unknown): void
   concludeTurn?(): void
@@ -335,6 +337,7 @@ interface DshToolExec {
 
 function toExecContext(exec: DshToolExec): ToolExecContext {
   return {
+    ...hostAdmission(exec),
     agent: exec.agent as unknown as AgentLike | undefined,
     name: exec.name,
     arguments: exec.arguments,
@@ -342,6 +345,7 @@ function toExecContext(exec: DshToolExec): ToolExecContext {
     rootCallId: exec.rootCallId,
     token: exec.token,
     parent: exec.parent,
+    ...(exec.environment === undefined ? {} : { environment: exec.environment }),
     signal: exec.signal,
     deferContext: exec.deferContext?.bind(exec),
     concludeTurn: exec.concludeTurn?.bind(exec),
@@ -360,7 +364,7 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
   // 每会话 agent 装机状态与工具注册产物（effect 可回滚：undo 清空）。
   const installedAgents = new Map<string, AgentLike>()
   const installedModes = new Map<string, WritingCapability | undefined>()
-  const installedRoles = new Map<string, ReturnType<typeof writingRoleOf>>()
+  const installedRoles = new Map<string, ReturnType<typeof installingWritingRole>>()
   const agentToolOffs = new Map<string, Array<() => void>>()
   const agentRestrictOffs = new Map<string, () => void>()
   let toolKit: { defs: NovelToolDefinition[]; askFn: AskFn | undefined } | undefined
@@ -453,7 +457,12 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
     const questions = ctxGet<{ readonly ask?: AskFn }>(scope, 'userQuestions')
     const askFn = typeof questions?.ask === 'function' ? questions.ask.bind(questions) : undefined
     const runtime = ctxGet<ToolRuntime>(scope, 'tools')
-    nativeBridge = runtime !== undefined && typeof runtime.execute === 'function' ? createNativeWriteBridge(nativeToolRuntime(scope)) : undefined
+    let bridgeRef: ReturnType<typeof createNativeWriteBridge> | undefined
+    nativeBridge = runtime !== undefined && typeof runtime.execute === 'function'
+      ? (bridgeRef = createNativeWriteBridge(trustedWriteRuntime(scope, input =>
+          bridgeRef?.allows(input) === true && input.agent !== undefined
+          && isMainAgent(input.agent as AgentLike) && isWritingAgent(input.agent as AgentLike))))
+      : undefined
     const bridge = nativeBridge
     step(scope, 'native-write', () => () => { bridge?.dispose() })
     toolKit = {
@@ -517,7 +526,7 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
    *  工具尚未注册到祖先层时 restrict 会抛「未知名字」——此时返回 false，
    *  由第三步反应式驱动在工具面就绪后重挂（registerAllInstalled 尾部）。 */
   function restrictNovelToolsInto(agent: AgentLike): boolean {
-    if (!isWritingAgent(agent) && writingRoleOf(agent) === undefined) return false
+    if (!isWritingAgent(agent) && installingWritingRole(agent) === undefined) return false
     if (toolKit === undefined) return false
     if (agentRestrictOffs.has(agent.id)) return true
     const tools = agentCtxGet<{ restrict?: (filter: { deny?: readonly string[] }) => () => void }>(agent, 'tools')
@@ -601,7 +610,7 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
       if (!open) return
       const capability = disableWriting ? undefined : writingCapabilityOf(agent)
       const isSubagent = !isMainAgent(agent)
-      const role = disableWriting || !isSubagent ? undefined : writingRoleOf(agent)
+      const role = disableWriting || !isSubagent ? undefined : installingWritingRole(agent)
       const agentId = agent.id
       const agentCtx = agent.ctx as (Context & { readonly systemPrompt?: SystemPromptLike }) | undefined
       if (agentCtx === undefined) return
@@ -702,9 +711,17 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
 
     const offCreated = host.on('agent/created', ((payload: { readonly agent?: AgentLike }) => {
       const agent = payload?.agent
-      if (agent !== undefined) installFor(agent)
+      if (agent !== undefined) { noteWritingCreation(agent); installFor(agent) }
     }) as never)
     if (typeof offCreated === 'function') subscriptions.push(offCreated as () => void)
+    const offTask = host.on('agent/inbox/inserted', (({ agent, message }: { agent: AgentLike; message: import('@deepseek-ai/dsh-session').UserMessage }) => {
+      if (acceptWritingTask(agent, message)) installFor(agent)
+    }) as never)
+    if (typeof offTask === 'function') subscriptions.push(offTask as () => void)
+    const offDiscard = host.on('agent/inbox/discarded', (({ agent, message }: { agent: AgentLike; message: import('@deepseek-ai/dsh-session').UserMessage }) => {
+      discardWritingTask(agent, message)
+    }) as never)
+    if (typeof offDiscard === 'function') subscriptions.push(offDiscard as () => void)
     const offDisposed = host.on('agent/disposed', ((payload: { readonly agent?: AgentLike }) => {
       if (payload?.agent !== undefined) detachAgent(payload.agent)
     }) as never)
@@ -722,10 +739,6 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
       }
     }) as never)
     if (typeof offPreset === 'function') subscriptions.push(() => offPreset())
-    const offCapability = host.on('webnovel/writing-capability-updated', (() => {
-      for (const agent of [...installedAgents.values()]) installFor(agent)
-    }) as never)
-    if (typeof offCapability === 'function') subscriptions.push(() => offCapability())
     const presetReg = withServices(ctx, ['agentPresets'], scope => {
       attachExisting(scope)
       step(scope, 'webnovel:preset-generation', () => () => {

@@ -8,7 +8,6 @@ declare module '@deepseek-ai/cordis' {
     webnovelWriting: WritingCapability
     webnovelHost: { readonly active: true, refresh?: () => void | Promise<void> }
   }
-  interface Events { 'webnovel/writing-capability-updated'(): void }
 }
 
 export const name = 'scriptor-writing-preset'
@@ -25,7 +24,6 @@ export function apply(ctx: Context): void {
     bundledSkillDir: fileURLToPath(new URL('../skills/', import.meta.url)),
   })
   const changed = async () => {
-    try { ctx.root.emit('webnovel/writing-capability-updated') } catch { /* Host shutdown. */ }
     try { await host.refresh?.() } catch { /* Host shutdown. */ }
   }
   ctx.effect(() => {

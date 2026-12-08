@@ -54,7 +54,12 @@ export function loadSourceHost(input) {
     if (!fs.existsSync(file)) throw new Error(`DSH build missing: ${file}; run npm run build:lib:host in the checkout`)
     return file
   }
-  const typePaths = {}
+  const reactTypes = path.join(root, 'node_modules', '@types', 'react')
+  const typePaths = {
+    react: [fs.realpathSync(path.join(reactTypes, 'index.d.ts'))],
+    'react/jsx-runtime': [fs.realpathSync(path.join(reactTypes, 'jsx-runtime.d.ts'))],
+    'react/jsx-dev-runtime': [fs.realpathSync(path.join(reactTypes, 'jsx-dev-runtime.d.ts'))],
+  }
   for (const [name, pkg] of packages) {
     if (typeof pkg.metadata.types === 'string') {
       const file = path.resolve(pkg.directory, pkg.metadata.types)
@@ -66,5 +71,11 @@ export function loadSourceHost(input) {
       if (fs.existsSync(file)) typePaths[subpath === '.' ? name : name + subpath.slice(1)] = [file]
     }
   }
-  return { root, commit, get, entry, typePaths, version: source.version }
+  return {
+    root, commit, get, entry, typePaths, version: source.version,
+    has: name => packages.has(name),
+    registryRoots: packages.has('@deepseek-ai/dsh-tool-registry-native'),
+    sessionStore: packages.has('@deepseek-ai/dsh-session-store'),
+    sessionDataPersisted: packages.has('@deepseek-ai/dsh-session-data-persisted'),
+  }
 }

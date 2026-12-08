@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "repository": "https://github.com/deepseek-ai/deepseek-harness",
   "source": {
-    "tag": "dsh-v0.2.2-rc.5",
-    "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
-    "version": "0.2.2-rc.5",
+    "tag": "dsh-v0.2.3-alpha.4",
+    "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
+    "version": "0.2.3-alpha.4",
     "sessionFormat": 4,
-    "publishedAt": "2026-11-18T12:51:39Z"
+    "publishedAt": "2026-12-05T14:16:33Z"
   },
   "validationSources": [
     {
@@ -32,18 +32,28 @@
       "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
       "version": "0.2.2-rc.5",
       "sessionFormat": 4
+    },
+    {
+      "tag": "dsh-v0.2.3-alpha.4",
+      "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
+      "version": "0.2.3-alpha.4",
+      "sessionFormat": 4,
+      "packageManager": "pnpm@11.28.5"
     }
   ],
   "registry": {
-    "version": "0.2.2-rc.5",
+    "version": "0.2.3-alpha.4",
     "sessionFormat": 4,
-    "checkedAt": "2026-12-04",
+    "checkedAt": "2026-12-08",
     "sourceVersionPublished": true,
-    "sourceDistTag": "latest",
-    "distTags": { "latest": "0.2.2-rc.5", "next": "0.2.2-rc.5", "alpha": "0.2.3-alpha.3" }
+    "sourceDistTag": "alpha",
+    "distTags": { "latest": "0.2.2-rc.5", "next": "0.2.2-rc.5", "alpha": "0.2.3-alpha.4" }
   },
   "compatibility": {
     "range": ">=0.2.2-rc.1 <0.3.0-0",
+    "peerRange": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.4 <0.3.0-0",
+    "legacyNativeExecutorRange": ">=0.2.2-rc.1 <0.2.3-0",
+    "ptcRegistryRange": ">=0.2.3-alpha.4 <0.3.0-0",
     "minimum": "0.2.2-rc.1",
     "nodeRange": ">=24.21.0",
     "policy": "Allow compatible releases in the 0.2 series from the validated minimum; retest each adopted baseline.",
@@ -51,8 +61,10 @@
       "0.2.2-rc.1",
       "0.2.2-rc.3",
       "0.2.2-rc.4",
-      "0.2.2-rc.5"
+      "0.2.2-rc.5",
+      "0.2.3-alpha.4"
     ],
-    "cordisRange": "^4.1.0"
+    "cordisRange": "^4.1.0 || >=4.2.0-alpha.3 <5.0.0-0",
+    "reactRange": "18.3.1 || ^19.0.0"
   }
 }

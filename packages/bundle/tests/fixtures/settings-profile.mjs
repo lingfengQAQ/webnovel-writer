@@ -17,7 +17,7 @@ export function createSettingsProfile(root, rows, appBoot) {
   fs.writeFileSync(configPath, '[]\n')
   const profile = {
     name: 'test', startedBundles: ['webnovel-test-bundle'], dir, patchPath: path.join(dir, 'cordis.patch.yml'),
-    installAnchor: path.join(home, 'package.json'), cwd: root, home, overlays: [], telemetryDisabledEnv: '1',
+    installAnchor: path.join(home, 'package.json'), cwd: root, home, overlays: [], overlayPaths: [], telemetryDisabledEnv: '1',
   }
   return {
     profile,

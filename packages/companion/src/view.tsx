@@ -24,7 +24,7 @@ export function PetOverlay({ store }: PetProps) {
   const [menu, setMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
-  const drag = useRef<{ x: number; y: number; origin: Position; moved: boolean; id: number }>()
+  const drag = useRef<{ x: number; y: number; origin: Position; moved: boolean; id: number } | undefined>(undefined)
   const ignoreClick = useRef(false)
   const animate = usePlayback()
   const height = Math.min(sizes[state.preferences.size], Math.max(80, viewport.height - 16))

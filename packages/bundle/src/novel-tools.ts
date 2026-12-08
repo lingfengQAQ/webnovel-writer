@@ -1,4 +1,5 @@
 import { validateJsonSchemaValue, type JsonSchemaNode, type ToolExecutionToken } from '@deepseek-ai/dsh-tools'
+import type { HostAdmission, HostEnvironment, HostToolParent } from './host-tools'
 import { createReferenceTools } from './reference/tools'
 import type { ReferenceHost } from './reference/host'
 /**
@@ -151,14 +152,15 @@ export interface AgentLike {
  * 注册 wrapper 全字段透传（signal/callId/rootCallId/token/parent/deferContext/
  * concludeTurn），工具按需消费；字段逐一对照 dsh-tools 类型，编译器校验形状。
  */
-export interface ToolExecContext {
+export interface ToolExecContext extends HostAdmission {
   readonly agent?: AgentLike
   readonly name?: string
   readonly arguments?: unknown
   readonly callId?: string
   readonly rootCallId?: string
   readonly token?: ToolExecutionToken
-  readonly parent?: symbol
+  readonly parent?: HostToolParent
+  readonly environment?: HostEnvironment
   readonly signal?: AbortSignal
   deferContext?(context: unknown): void
   concludeTurn?(): void

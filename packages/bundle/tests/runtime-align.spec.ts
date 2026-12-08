@@ -13,7 +13,8 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { ToolRuntime, type ToolRuntime as ToolRuntimeType } from '@deepseek-ai/dsh-tools'
-import * as nativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import Projection from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import * as fs from 'node:fs'
@@ -134,8 +135,13 @@ async function disposeRoot(root: Context): Promise<void> {
   await (root as unknown as { dispose?: () => unknown }).dispose?.()
 }
 
+function mountNativeRoot(root: Context): void {
+  const tools = (root as unknown as { get(n: string): ToolRuntimeType }).get('tools')
+  tools.setRoot(new NativeToolRegistry())
+}
+
 function schemasOf(tools: ToolRuntimeType, agent: TestAgent): string[] {
-  const schemas = tools.schemas(agent) as ReadonlyArray<{ name?: string }>
+  const schemas = tools.getAll(agent) as ReadonlyArray<{ name?: string }>
   return schemas.map((s) => String(s.name ?? ''))
 }
 
@@ -155,9 +161,10 @@ describe('dsh 运行时对齐:主 Agent scoped 工具面', () => {
     resetWorkspaceRoot()
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
-    await root.plugin(nativeExecutor)
+    mountNativeRoot(root)
 
     const main = makeAgent(root, 'main-1', { cwd: ws })
     // 不装机的外部 scope:与 main 无父子链、也不在 agents.list 里——
@@ -177,9 +184,10 @@ describe('dsh 运行时对齐:主 Agent scoped 工具面', () => {
     resetWorkspaceRoot()
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
-    await root.plugin(nativeExecutor)
+    mountNativeRoot(root)
 
     const main = makeAgent(root, 'main-2', { cwd: ws })
     const sub = makeAgent(root, 'sub-2', { parent: main.agent, origin: 'subagent', cwd: ws })
@@ -215,9 +223,10 @@ describe('dsh 运行时对齐:ToolRunContext 透传与作者裁决', () => {
     UserQuestionsStub.captured = []
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
-    await root.plugin(nativeExecutor)
+    mountNativeRoot(root)
 
     const main = makeAgent(root, 'main-3', { cwd: ws })
     const { unload, uq } = await loadBundle(root, ws, [main.agent])
@@ -248,9 +257,10 @@ describe('dsh 运行时对齐:ToolRunContext 透传与作者裁决', () => {
     UserQuestionsStub.captured = []
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
-    await root.plugin(nativeExecutor)
+    mountNativeRoot(root)
 
     const main = makeAgent(root, 'main-4', { cwd: ws })
     const { unload, uq } = await loadBundle(root, ws, [main.agent])
@@ -275,9 +285,10 @@ describe('dsh 运行时对齐:子 Agent 审批策略与卸载重载等价性', (
     resetWorkspaceRoot()
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
-    await root.plugin(nativeExecutor)
+    mountNativeRoot(root)
 
     const main = makeAgent(root, 'main-5', { cwd: ws })
     const sub = makeAgent(root, 'sub-5', { parent: main.agent, origin: 'subagent', cwd: ws })

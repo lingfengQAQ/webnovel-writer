@@ -2,6 +2,22 @@
 
 此处记录 DSH 工作台安装包版本。v6 的更新记录保留在 master 分支。
 
+## [8.4.4] — 2026-12-08
+
+本版将开发与 CI 基线升级至 **DSH 0.2.3-alpha.4**（Node `24.22.3`、React 19、Cordis `4.2.0-alpha.3`），同时保持对 **DSH 0.2.2-rc.1–0.2.2-rc.5** 的运行时向下兼容（四包 `engines.node` 维持 `>=24.21.0`，桌面正式版与开发版/Beta 均可直接安装），并纳入可选 `@linfengqaqtat/dsh-scriptor/ptc` 入口；四个安装包统一为 8.4.4。
+
+### DSH 0.2.3-alpha.4 兼容与线上故障修复
+
+- 修复 #225：移除对 `0.2.3-alpha.3+` 已删除包 `@deepseek-ai/dsh-tool-executor-native` 的顶层静态导入，改为可选 peer 并在运行时按宿主能力自动选择新版 `NativeToolRegistry` 或旧版 `NativeToolExecutor`，解决在 DSH `0.2.3-alpha.4` 启用工作台直接报错的问题。
+- 修复 #224：为 `nativeToolRuntime` 与私有 `trustedWriteRuntime` 的 `ToolExecutionPipeline` 补齐 `source` 参数，并适配 `0.2.3-alpha.4` 的 `ToolCallParent`（`{ token, environment }`）与 `0.2.2-rc.x` 的 `ToolExecutionToken` 双形态嵌套授权，解决设计真源工具（契约、骨架、分卷布局、卷纲、计划时间线、近期窗口、世界书条目）报 `Cannot read properties of undefined (reading 'get')` 的问题。
+- 适配 `0.2.3-alpha.4` 客户端与会话拆分变化：客户端三包同步支持 React 19（peer `18.3.1 || ^19.0.0`）与 `remote.models.catalog`（兼容旧版 `remote.session.modelCatalog`）、`remote.desktopFiles.open`（兼容旧版 `remote.session.openWorkspacePath`）；会话工作区根跟随 `sandboxPolicy` / `workspace-root/change`，真实宿主测试夹具同步适配 `@deepseek-ai/dsh-session-store` 与 `@deepseek-ai/dsh-session-data-persisted`。
+
+### 可选 PTC 入口与安全/CI 对齐
+
+- 新增可选入口 `@linfengqaqtat/dsh-scriptor/ptc`（`ptc.mjs`）：在显式配置的 PTC profile 中可提供受控 `novel_delegate` 写作角色委派及六类单文件设计工具的受信嵌套写入；标准 `tool-registry-ptc` 根与公开 `nativeToolRuntime` 维持隔离边界，不影响默认配置。
+- 将开发/CI Node 基线对齐 DSH `0.2.3-alpha.4` 桌面内置运行时 **`24.22.3`**，四包 `engines.node` 维持 `>=24.21.0` 不阻断 `0.2.2-rc.5` 桌面用户；全仓 `pnpm audit --prod` 0 漏洞、`pnpm audit --audit-level=high` 零高危/严重。
+- `@linfengqaqtat/dsh-scriptor`、`dsh-scriptor-full`、`dsh-scriptor-retrieval`、`dsh-scriptor-companion` 四包统一升级为 8.4.4；检索增强与鲸鱼娘同步 React 19 与 `0.2.3-alpha.4` 客户端兼容。
+
 ## [8.4.3] — 2026-12-04
 
 本版加固已定稿章节封存、书房备选稿送审确认、吃书补偿溯源与作者意见追加边界，清理开发依赖高危审计公告，并将 Node 运行要求对齐至与 DSH 桌面端一致的 **`>=24.21.0`**；继续配套 **DSH 0.2.2-rc.5**（兼容范围 `>=0.2.2-rc.1 <0.3.0-0`），四个安装包统一为 8.4.3。

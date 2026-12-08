@@ -47,7 +47,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.21.0'
+          node-version: '24.22.3'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:version

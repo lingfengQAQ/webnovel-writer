@@ -51,7 +51,7 @@ export function splitHint(tip: string): { label: string; keys?: string[] } {
  * Hover and keyboard-focus hint on a single anchor, with the DSH hover delay. The anchor keeps its own
  * aria-label: a plain DSH tooltip does not describe its anchor.
  */
-export function HintTooltip({ tip, side = 'top', children }: { tip: string; side?: TooltipSide; children: React.ReactElement }) {
+export function HintTooltip({ tip, side = 'top', children }: { tip: string; side?: TooltipSide; children: React.ReactElement<React.HTMLAttributes<HTMLElement> & { 'data-hint'?: string }> }) {
   const quiet = useSyncExternalStore(subscribe, () => muted, () => false)
   const { label, keys } = splitHint(tip)
   return <Tooltip label={label} shortcutKeys={keys} side={side} delayMs={500} portal disabled={quiet}>

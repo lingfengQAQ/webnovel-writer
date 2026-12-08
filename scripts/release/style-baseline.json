@@ -364,6 +364,11 @@
     "strong": 2,
     "format": 0
   },
+  "packages/bundle/src/session-workspace.ts": {
+    "ratio": 1,
+    "strong": 0,
+    "format": 0
+  },
   "packages/bundle/src/status-context.ts": {
     "ratio": 1,
     "strong": 0,

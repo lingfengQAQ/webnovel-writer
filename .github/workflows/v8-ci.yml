@@ -28,7 +28,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.21.0'
+          node-version: '24.22.3'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:public
@@ -38,7 +38,7 @@ jobs:
       - run: pnpm test:release
       - run: pnpm docs:style --all --check
   quality:
-    name: v8-quality-24.21.0-${{ matrix.shard }}
+    name: v8-quality-24.22.3-${{ matrix.shard }}
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
@@ -60,7 +60,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.21.0'
+          node-version: '24.22.3'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Run every test once across four shards
@@ -70,12 +70,12 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ci-24.21.0-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          name: ci-24.22.3-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: .tmp/ci/
           include-hidden-files: true
           retention-days: 14
   build:
-    name: v8-build-24.21.0
+    name: v8-build-24.22.3
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -91,7 +91,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.21.0'
+          node-version: '24.22.3'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -119,7 +119,7 @@ jobs:
           version: 11.27.1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '24.21.0'
+          node-version: '24.22.3'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build

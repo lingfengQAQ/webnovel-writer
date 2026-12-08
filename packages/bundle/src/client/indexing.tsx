@@ -43,7 +43,7 @@ function IndexPanel({ sessionId, selection, host }: { sessionId: string; selecti
   const [sceneChapter, setSceneChapter] = useState('')
   const [confirmation, setConfirmation] = useState<{ key: string; action: 'rebuild' | 'rescan-scenes'; chapter?: number }>()
   const active = useRef(key)
-  const control = useRef<typeof busyRequest>()
+  const control = useRef<typeof busyRequest>(undefined)
   active.current = key
   const value = snapshot?.key === key ? snapshot.value : undefined
   const error = snapshot?.key === key ? snapshot.error : undefined

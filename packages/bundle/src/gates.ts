@@ -31,10 +31,11 @@ import {
   type PreToolDecision,
 } from '@webnovel/core'
 import { parseBookPathInput } from './paths'
+import type { HostAdmission, HostToolParent } from './host-tools'
 
 /** 与真实 dsh ToolExecution 的消费交集(窄声明)。 */
-export interface PreToolExec {
-  readonly parent?: symbol
+export interface PreToolExec extends HostAdmission {
+  readonly parent?: HostToolParent
   readonly callId?: string
   readonly name?: string
   readonly arguments?: unknown

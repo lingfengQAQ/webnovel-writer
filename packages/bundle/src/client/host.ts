@@ -52,10 +52,19 @@ export interface ClientHost {
   effect(callback: () => (() => void), label?: string): unknown
   inject(names: readonly string[], callback: (context: ClientHost) => unknown): unknown
   get(name: string): unknown
+  remote?: Readonly<Record<string, unknown>>
 }
 
+export interface NativeOpenRequest {
+  readonly path: string
+  readonly action?: string
+  readonly application?: unknown
+}
+
+export type NativeOpenFn = (request: NativeOpenRequest, signal?: AbortSignal) => Promise<unknown>
+
 export interface NativeOpenService {
-  openWorkspacePath(request: { path: string }, signal?: AbortSignal): Promise<unknown>
+  openWorkspacePath: NativeOpenFn
 }
 
 const mainSessionCache = new WeakMap<object, { snapshot: SessionList; id: string | undefined }>()

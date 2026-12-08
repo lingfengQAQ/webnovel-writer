@@ -22,7 +22,7 @@ export function ArchifyWorkflow({ activities, selected, focus, onSelect, finaliz
   // Static, reviewed build-time SVG only; no API text ever enters this HTML sink.
   const markup = useMemo(() => ({ __html: scopeArtworkSvg(prefix) }), [prefix])
   const [camera, setCamera] = useState(initial), [related, setRelated] = useState(false)
-  const drag = useRef<{ clientX: number; clientY: number; camera: Camera }>()
+  const drag = useRef<{ clientX: number; clientY: number; camera: Camera } | undefined>(undefined)
   const cameraRef = useRef(camera); cameraRef.current = camera
   const fullscreenRoot = () => root.current?.closest<HTMLElement>('.nw-flow-explorer') ?? root.current
   const { expanded: full, toggle: toggleExpanded } = useVisualExpansion(fullscreenRoot)

@@ -27,16 +27,16 @@ const selectSession=async name=>{
  await page.getByText(name,{exact:true}).first().click()
 }
 try{
+ await page.goto(url)
  if(runtime.controlToken){
    for(let attempt=0;attempt<100;attempt++){
-     const response=await fetch(new URL('/__whale-fixture?disabled=false',url),{method:'POST',headers:{'x-whale-fixture':runtime.controlToken}})
-     assert.equal(response.status,200)
+     const response=await context.request.post(new URL('/__whale-fixture?disabled=false',url).href,{headers:{'x-whale-fixture':runtime.controlToken,origin:new URL(url).origin}})
+     assert.equal(response.status(),200)
      const body=await response.json()
      if(body.graph.entries.some(e=>e.id==='@linfengqaqtat/dsh-scriptor-companion'))break
      await new Promise(resolve=>setTimeout(resolve,30))
    }
  }
- await page.goto(url)
  const welcome=page.getByRole('button',{name:'继续',exact:true})
  if(await welcome.waitFor({state:'visible',timeout:5000}).then(()=>true,()=>false))await welcome.click()
  const workspaceTab=page.getByRole('tab',{name:'工作区',exact:true})

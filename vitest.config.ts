@@ -13,7 +13,10 @@ if (process.env['CI']) mkdirSync(diagnostics, { recursive: true });
 export default defineConfig({
   resolve: {
     // The shell-seeded primitives package only loads through the DSH shell build; unit tests use a semantic stand-in.
-    alias: { '@deepseek-ai/dsh-client-ui-primitives': fileURLToPath(new URL('./packages/bundle/tests/support/ui-primitives.tsx', import.meta.url)) },
+    alias: {
+      '@deepseek-ai/dsh-client-ui-primitives': fileURLToPath(new URL('./packages/bundle/tests/support/ui-primitives.tsx', import.meta.url)),
+      '@deepseek-ai/dsh-client-ui-slots': process.env['WEBNOVEL_DSH_SLOT_ENTRY'] ?? '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts',
+    },
   },
   test: {
     include: ['packages/*/tests/**/*.{spec,test}.ts', 'packages/*/src/**/*.{spec,test}.ts'],
