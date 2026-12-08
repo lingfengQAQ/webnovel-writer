@@ -65,7 +65,7 @@ try {
       && !(peer === '@deepseek-ai/dsh-tool-executor-native' && nativeTools === 'tool-registry-native')
       && !(peer === '@deepseek-ai/dsh-tool-registry-ptc' && nativeTools === 'tool-executor-native'))
     for (const peer of peers[plugin]) {
-      assert.equal(fs.realpathSync(resolvePluginResource(peer, parent)), fs.realpathSync(require.resolve(peer)), `Duplicate Host peer: ${plugin} / ${peer}`)
+      assert.equal(fs.realpathSync.native(resolvePluginResource(peer, parent)), fs.realpathSync.native(require.resolve(peer)), `Duplicate Host peer: ${plugin} / ${peer}`)
     }
   }
   assert.equal((await ctx.skills.list({ cwd: process.cwd() })).length, 0)
@@ -75,10 +75,11 @@ try {
   })
   const skills = await ctx.skills.list({ cwd: process.cwd(), scope: writing.agent })
   assert.equal(skills.length, 12)
+  const skillsRoot = fs.realpathSync.native(path.resolve(path.dirname(packageEntry), '..', 'skills'))
   for (const skill of skills) {
     const loaded = await ctx.skills.get(skill.name, { cwd: process.cwd(), scope: writing.agent })
     assert.equal(loaded.provider, 'webnovel-bundled')
-    assert.ok(loaded.resourceBase.path.startsWith(path.resolve(path.dirname(packageEntry), '..', 'skills') + path.sep))
+    assert.ok(fs.realpathSync.native(loaded.resourceBase.path).startsWith(skillsRoot + path.sep))
     assert.ok(loaded.content.length > 100)
   }
   if (checkEmbedding) {

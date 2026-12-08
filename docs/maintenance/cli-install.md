@@ -1,6 +1,6 @@
 # 维护者命令行安装与包名迁移
 
-本页命令使用 8.4.4 的精确 npm 版本。离线文件安装可将包标识替换为本版 Release 中已校验的 `.tgz` 路径。
+本页命令使用 8.4.5 的精确 npm 版本。离线文件安装可将包标识替换为本版 Release 中已校验的 `.tgz` 路径。
 
 新手使用 [DSH 插件管理页面](../user/install.md)。本页供维护已有 Web profile 或离线包的用户使用，配套 DSH 0.2.3-alpha.4（同时兼容 0.2.2-rc.1 至 0.2.2-rc.5）。
 
@@ -8,15 +8,15 @@ Node.js 要求：Scriptor 插件包本身要求 `>=24.21.0`；DSH `0.2.3-alpha.4
 
 ```powershell
 dsh --profile scriptor --from-default-profile web --dump-config
-dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor@8.4.4
-dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-retrieval@8.4.4
-dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-companion@8.4.4
+dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor@8.4.5
+dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-retrieval@8.4.5
+dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-companion@8.4.5
 dsh --profile scriptor
 ```
 
 已有 profile 不再初始化。Desktop 使用自己的 desktop profile，不套用 Web 模板；优先在桌面插件页管理。
 
-完整版使用 `@linfengqaqtat/dsh-scriptor-full@8.4.4`，与上面的写作、检索单装入口二选一。即使从本地 full 安装，两个依赖仍需从 npm 下载；桌宠独立可选。
+完整版使用 `@linfengqaqtat/dsh-scriptor-full@8.4.5`，与上面的写作、检索单装入口二选一。即使从本地 full 安装，两个依赖仍需从 npm 下载；桌宠独立可选。
 
 ## 旧包迁移
 
