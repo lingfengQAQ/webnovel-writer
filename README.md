@@ -2,6 +2,8 @@
 
 **[🌐 产品主页](https://lingfengqaq.github.io/webnovel-writer/) · [📖 新手教程](https://lingfengqaq.github.io/webnovel-writer/docs/beginner.html) · [下载正式版](https://github.com/lingfengQAQ/webnovel-writer/releases/latest)**
 
+> **v8 源码进度**　当前源码已适配 DSH `0.3.0-alpha.1`，保留原有 0.2 系列兼容范围。此改动尚未发布，下面的下载和安装说明适用于已发布的 8.4.5。详见[开发说明](docs/development.md)。
+
 > Scriptor 8.4.5 配套 **DSH 0.2.3-alpha.4**（并向下兼容 **0.2.2-rc.1–0.2.2-rc.5**）。旧格式先备份并使用书仓维护预览，按明确批准执行升级。
 
 安装范围为 `>=0.2.2-rc.1 <0.3.0-0`。Scriptor 插件包要求 Node.js `>=24.21.0`；桌面端自带运行时（`0.2.3-alpha.4` 内置 `24.22.3`，`0.2.2-rc.1`–`0.2.2-rc.5` 内置 `24.21.0`）；使用 CLI 时 `0.2.3-alpha.4` 要求 `^24.22.3 || >=26.13.1`，`0.2.2-rc.1`–`0.2.2-rc.5` 配合本插件要求 `>=24.21.0`。可下载的版本和原件以 GitHub Release 为准。

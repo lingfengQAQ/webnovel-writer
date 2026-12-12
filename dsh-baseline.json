@@ -1,12 +1,13 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/deepseek-ai/deepseek-harness",
+  "publishedGuide": { "scriptor": "8.4.5", "dsh": "0.2.3-alpha.4" },
   "source": {
-    "tag": "dsh-v0.2.3-alpha.4",
-    "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
-    "version": "0.2.3-alpha.4",
+    "tag": "dsh-v0.3.0-alpha.1",
+    "commit": "741a7ae1a55f760398cf93ae3fd9dbd97cb07e90",
+    "version": "0.3.0-alpha.1",
     "sessionFormat": 4,
-    "publishedAt": "2026-12-05T14:16:33Z"
+    "publishedAt": "2026-12-11T13:42:33Z"
   },
   "validationSources": [
     {
@@ -14,6 +15,13 @@
       "commit": "66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db",
       "version": "0.2.2-rc.1",
       "sessionFormat": 4
+    },
+    {
+      "tag": "dsh-v0.2.2-rc.2",
+      "commit": "ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c",
+      "version": "0.2.2-rc.2",
+      "sessionFormat": 4,
+      "packageManager": "pnpm@11.28.5"
     },
     {
       "tag": "dsh-v0.2.2-rc.3",
@@ -39,30 +47,39 @@
       "version": "0.2.3-alpha.4",
       "sessionFormat": 4,
       "packageManager": "pnpm@11.28.5"
+    },
+    {
+      "tag": "dsh-v0.3.0-alpha.1",
+      "commit": "741a7ae1a55f760398cf93ae3fd9dbd97cb07e90",
+      "version": "0.3.0-alpha.1",
+      "sessionFormat": 4,
+      "packageManager": "pnpm@11.28.5"
     }
   ],
   "registry": {
-    "version": "0.2.3-alpha.4",
+    "version": "0.3.0-alpha.1",
     "sessionFormat": 4,
-    "checkedAt": "2026-12-08",
+    "checkedAt": "2026-12-12",
     "sourceVersionPublished": true,
     "sourceDistTag": "alpha",
-    "distTags": { "latest": "0.2.2-rc.5", "next": "0.2.2-rc.5", "alpha": "0.2.3-alpha.4" }
+    "distTags": { "latest": "0.2.2-rc.5", "next": "0.2.2-rc.5", "alpha": "0.3.0-alpha.1" }
   },
   "compatibility": {
-    "range": ">=0.2.2-rc.1 <0.3.0-0",
-    "peerRange": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.4 <0.3.0-0",
+    "range": ">=0.2.2-rc.1 <0.3.0-0 || 0.3.0-alpha.1",
+    "peerRange": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.4 <0.3.0-0 || 0.3.0-alpha.1",
     "legacyNativeExecutorRange": ">=0.2.2-rc.1 <0.2.3-0",
-    "ptcRegistryRange": ">=0.2.3-alpha.4 <0.3.0-0",
+    "ptcRegistryRange": ">=0.2.3-alpha.4 <0.3.0-0 || 0.3.0-alpha.1",
     "minimum": "0.2.2-rc.1",
     "nodeRange": ">=24.21.0",
-    "policy": "Allow compatible releases in the 0.2 series from the validated minimum; retest each adopted baseline.",
+    "policy": "Keep the supported 0.2 series and admit the tested 0.3 prerelease explicitly; retest each adopted baseline.",
     "testedVersions": [
       "0.2.2-rc.1",
+      "0.2.2-rc.2",
       "0.2.2-rc.3",
       "0.2.2-rc.4",
       "0.2.2-rc.5",
-      "0.2.3-alpha.4"
+      "0.2.3-alpha.4",
+      "0.3.0-alpha.1"
     ],
     "cordisRange": "^4.1.0 || >=4.2.0-alpha.3 <5.0.0-0",
     "reactRange": "18.3.1 || ^19.0.0"

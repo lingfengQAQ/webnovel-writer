@@ -10,14 +10,22 @@ const manifest = JSON.parse(fs.readFileSync(new URL('../../../packages/bundle/pa
 const semver = createRequire(require.resolve('@deepseek-ai/dsh-app-boot'))('semver')
 
 test('tarball smoke opts into exact source pins without changing the release host or accepting npm tags', () => {
-  assert.deepEqual(smokeHost(dshBaseline), { version: '0.2.3-alpha.4', packageManager: 'pnpm@11.28.5' })
+  assert.deepEqual(smokeHost(dshBaseline), { version: '0.3.0-alpha.1', packageManager: 'pnpm@11.28.5' })
+  for (const version of dshBaseline.compatibility.testedVersions) {
+    assert.equal(smokeHost(dshBaseline, version).version, version)
+    assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, version)
+  }
   assert.deepEqual(smokeHost(dshBaseline, '0.2.2-rc.5'), { version: '0.2.2-rc.5', packageManager: 'pnpm@11.27.1' })
   assert.deepEqual(smokeHost(dshBaseline, '0.2.3-alpha.4'), { version: '0.2.3-alpha.4', packageManager: 'pnpm@11.28.5' })
   for (const value of ['alpha', 'latest', '*', '0.2.3-alpha.99']) assert.throws(() => smokeHost(dshBaseline, value), /exact validationSources/)
 })
 
-test('normal npm peer resolution admits validated rc and alpha.4+ series while keeping optional peers bounded', () => {
+test('npm peers admit the supported 0.2 series and only the validated 0.3 prerelease', () => {
   for (const [peer, range] of Object.entries(manifest.peerDependencies)) {
+    if (peer.startsWith('@deepseek-ai/dsh-')) {
+      assert.equal(semver.satisfies('0.3.0-alpha.1', range), peer !== '@deepseek-ai/dsh-tool-executor-native', peer)
+      assert.ok(!semver.satisfies('0.3.0-alpha.2', range), peer)
+    }
     if (peer === '@deepseek-ai/dsh-tool-executor-native') {
       assert.ok(semver.satisfies('0.2.2-rc.1', range))
       assert.ok(semver.satisfies('0.2.2-rc.5', range))
@@ -34,11 +42,11 @@ test('normal npm peer resolution admits validated rc and alpha.4+ series while k
       assert.ok(semver.satisfies('0.2.3-alpha.4', range))
       assert.ok(semver.satisfies('0.2.3-rc.1', range))
       assert.ok(!semver.satisfies('0.2.3-alpha.3', range))
-      assert.ok(!semver.satisfies('0.3.0-alpha.1', range))
     }
     if (peer === '@deepseek-ai/cordis') {
       assert.ok(semver.satisfies('4.1.0', range))
       assert.ok(semver.satisfies('4.2.0-alpha.3', range))
+      assert.ok(semver.satisfies('4.2.0-alpha.4', range))
       assert.ok(semver.satisfies('4.2.0', range))
       assert.ok(!semver.satisfies('4.2.0-alpha.1', range))
       assert.ok(!semver.satisfies('5.0.0', range))
@@ -51,11 +59,11 @@ test('normal npm peer resolution admits validated rc and alpha.4+ series while k
   }
 })
 
-test('DSH official prerelease matching permits the supported series and excludes the next minor', () => {
-  for (const version of ['0.2.2-rc.1', '0.2.2-rc.5', '0.2.2', '0.2.3-alpha.4', '0.2.3-rc.1', '0.2.99']) {
+test('DSH official prerelease matching accepts the supported 0.2 series and only 0.3.0-alpha.1', () => {
+  for (const version of ['0.2.2-rc.1', '0.2.2-rc.5', '0.2.2', '0.2.3-alpha.4', '0.2.3-rc.1', '0.2.99', '0.3.0-alpha.1']) {
     assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, version)
   }
-  for (const version of ['0.2.1-rc.3', '0.2.2-alpha.3', '0.2.2-rc.0', '0.3.0-alpha.1', '0.3.0', '1.0.0']) {
+  for (const version of ['0.2.1-rc.3', '0.2.2-alpha.3', '0.2.2-rc.0', '0.3.0-alpha.0', '0.3.0-alpha.2', '0.3.0', '1.0.0']) {
     assert.ok(evaluatePluginCompatibility(manifest, {}, version), version)
   }
   assert.equal(evaluatePluginCompatibility(manifest, {}, dshBaseline.registry.version), undefined)

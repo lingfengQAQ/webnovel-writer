@@ -39,13 +39,16 @@ export function releaseVersion(directory = root, tag) {
   if (tag) assert.equal(tag, expectedTag, 'Release tag must match the package version')
   const changelog = fs.readFileSync(path.join(directory, 'CHANGELOG.md'), 'utf8')
   assert.ok(changelog.includes(`## [${bundle.version}]`), 'Missing versioned changelog entry')
+  // Installation instructions describe the downloadable release until the package version changes.
+  const { publishedGuide } = JSON.parse(fs.readFileSync(path.join(directory, 'dsh-baseline.json'), 'utf8'))
+  const guideHost = publishedGuide?.scriptor === bundle.version ? publishedGuide.dsh : bundle.devDependencies['@deepseek-ai/dsh-llm']
   const documents = ['README.md', 'packages/bundle/README.md', 'packages/meta/README.md', 'packages/meta/RELEASE_NOTES.md',
     'packages/embedding-provider/README.md', 'packages/companion/README.md',
     ...fs.readdirSync(path.join(directory, 'docs/user')).filter(file => file.endsWith('.md')).map(file => `docs/user/${file}`)]
   if (fs.existsSync(path.join(directory, 'docs/maintenance/cli-install.md'))) documents.push('docs/maintenance/cli-install.md')
   for (const file of documents) {
     const text = fs.readFileSync(path.join(directory, file), 'utf8')
-    checkCurrentInstructions(text, file, bundle.version, bundle.devDependencies['@deepseek-ai/dsh-llm'])
+    checkCurrentInstructions(text, file, bundle.version, guideHost)
     for (const match of text.matchAll(/linfengqaqtat-dsh-scriptor-(?:(?:full|retrieval|companion)-)?([\d][\w.-]*)\.tgz/g)) {
       assert.equal(match[1], bundle.version, `Stale installation example in ${file}`)
     }

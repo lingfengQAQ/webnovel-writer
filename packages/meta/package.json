@@ -47,7 +47,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || 0.3.0-alpha.1",
     "node": ">=24.21.0"
   }
 }

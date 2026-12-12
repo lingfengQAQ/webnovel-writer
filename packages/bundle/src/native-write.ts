@@ -5,7 +5,7 @@ import * as path from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolDefinition, ToolExecutionInput, ToolExecutionResult, ToolExecutionToken } from '@deepseek-ai/dsh-tools'
 import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
-import { hostAdmission, hostStepOf, nestedParentOf, parentEnvironmentOf, parentTokenOf, writingTool } from './host-tools'
+import { hostAdmission, hostStepOf, matchesParent, nestedParentOf, type HostTarget, writingTool } from './host-tools'
 import { resolveInsideBook, type FileOp } from '@webnovel/core'
 import type { PreToolExec } from './gates'
 import type { ToolExecContext } from './novel-tools'
@@ -245,14 +245,14 @@ export function trustedWriteRuntime(ctx: Context, authorized: (exec: PreToolExec
 
 /** One exact nested dispatch, scoped to this plugin's dependency lifetime. */
 export function createNativeWriteBridge(runtime: NativeToolRuntime) {
-  const pending = new Map<string, { parent: ToolExecutionToken; environment: unknown; agent: unknown; step: unknown; file: string; content: string }>()
+  const pending = new Map<string, HostTarget & { token: ToolExecutionToken; agent: unknown; step: unknown; file: string; content: string }>()
   let disposed = false
   return {
     allows(exec: PreToolExec): boolean {
       if (disposed || exec.name !== 'write' || exec.callId === undefined) return false
       const grant = pending.get(exec.callId)
       const args = exec.arguments as Record<string, unknown> | undefined
-      return grant !== undefined && parentTokenOf(exec.parent) === grant.parent && parentEnvironmentOf(exec.parent) === grant.environment
+      return grant !== undefined && matchesParent(exec.parent, grant)
         && exec.agent === grant.agent && hostStepOf(exec) === grant.step
         && args?.['file_path'] === grant.file && args?.['content'] === grant.content
     },
@@ -266,11 +266,12 @@ export function createNativeWriteBridge(runtime: NativeToolRuntime) {
       if (!target.ok) throw new Error('原生写入目标不在书仓内')
       const file = path.resolve(root, target.relPath)
       const callId = brandString<ToolCallId>(`webnovel-write-${randomUUID()}`)
-      pending.set(callId, { parent: exec.token, environment: exec.environment, agent: exec.agent, step: hostStepOf(exec), file, content: op.content })
+      const grant = { token: exec.token, host: exec.host, environment: exec.environment, agent: exec.agent, step: hostStepOf(exec), file, content: op.content }
+      pending.set(callId, grant)
       try {
         const result = await runtime.execute({
           callId, rootCallId: brandString<ToolCallId>(exec.rootCallId ?? exec.callId ?? callId),
-          parent: nestedParentOf({ token: exec.token, environment: exec.environment }),
+          parent: nestedParentOf(grant),
           agent: exec.agent as ToolExecutionInput['agent'], ...hostAdmission(exec),
           signal: exec.signal, name: 'write', arguments: { file_path: file, content: op.content },
         })

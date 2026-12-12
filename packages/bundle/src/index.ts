@@ -37,7 +37,7 @@ import { StudyService } from './study/service'
 import { createNativeWriteBridge, nativeToolRuntime, trustedWriteRuntime } from './native-write'
 export { nativeToolRuntime } from './native-write'
 export { mountWritingPtcRoot } from './host-tools'
-import { hostAdmission, type HostAdmission, type HostEnvironment, type HostToolParent } from './host-tools'
+import { hostAdmission, type HostAdmission, type HostTarget, type HostToolParent } from './host-tools'
 import { BookIndexManager } from './indexing/manager'
 import type { SceneProvider, RerankingProvider } from '@webnovel/core'
 import { indexFailureMessage } from './indexing/notifications'
@@ -321,7 +321,7 @@ function isMainAgent(agent: AgentLike): boolean {
 }
 
 /** dsh ToolRunContext 到窄投影 ToolExecContext 的全字段透传（运行时对齐批）。 */
-interface DshToolExec extends HostAdmission {
+interface DshToolExec extends HostAdmission, HostTarget {
   readonly agent?: unknown
   readonly name?: string
   readonly arguments?: unknown
@@ -329,7 +329,6 @@ interface DshToolExec extends HostAdmission {
   readonly rootCallId?: string
   readonly token?: ToolExecutionToken
   readonly parent?: HostToolParent
-  readonly environment?: HostEnvironment
   readonly signal?: AbortSignal
   deferContext?(context: unknown): void
   concludeTurn?(): void
@@ -345,6 +344,7 @@ function toExecContext(exec: DshToolExec): ToolExecContext {
     rootCallId: exec.rootCallId,
     token: exec.token,
     parent: exec.parent,
+    ...(exec.host === undefined ? {} : { host: exec.host }),
     ...(exec.environment === undefined ? {} : { environment: exec.environment }),
     signal: exec.signal,
     deferContext: exec.deferContext?.bind(exec),
