@@ -14,8 +14,8 @@
     "test": "vitest --root ../.. run packages/core/tests"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0-alpha.3",
-    "@deepseek-ai/dsh-user-questions": "0.2.3-alpha.4",
+    "@deepseek-ai/cordis": "4.2.0-alpha.4",
+    "@deepseek-ai/dsh-user-questions": "0.3.0-alpha.1",
     "@types/yauzl": "2.10.3",
     "@webnovel/drafting": "workspace:*",
     "@webnovel/polish": "workspace:*",
@@ -24,7 +24,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0 || >=4.2.0-alpha.3 <5.0.0-0",
-    "@deepseek-ai/dsh-user-questions": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.4 <0.3.0-0"
+    "@deepseek-ai/dsh-user-questions": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.4 <0.3.0-0 || 0.3.0-alpha.1"
   },
   "dependencies": {
     "saxes": "6.0.0",

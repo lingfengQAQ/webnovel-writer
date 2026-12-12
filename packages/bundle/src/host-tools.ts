@@ -6,32 +6,23 @@ import type { ToolDefinition, ToolExecution, ToolExecutionInput, ToolExecutionTo
 import * as pipeline from '@deepseek-ai/dsh-tools/pipeline'
 
 type ToolScope = Parameters<Context['tools']['get']>[1]
-export type HostToolParent = ToolExecutionToken | { readonly token: ToolExecutionToken; readonly environment?: unknown }
-export type HostEnvironment = ToolExecution extends { readonly environment?: infer E } ? E : unknown
+// Local calls omit the target, so select the parent shape from the running SDK.
+const targetKey = 'HostUnsupportedError' in dshTools ? 'host'
+  : 'EnvironmentUnsupportedError' in dshTools ? 'environment' : undefined
+export type HostTarget = {
+  readonly [K in 'host' | 'environment']?: K extends keyof ToolExecution ? ToolExecution[K] : unknown
+}
+export type HostToolParent = ToolExecutionToken | ({ readonly token: ToolExecutionToken } & HostTarget)
 export type HostAdmission = Pick<ToolExecutionInput, Extract<keyof ToolExecutionInput, 'toolSet' | 'toolStep'>>
-const usesStructuredParent = 'EnvironmentUnsupportedError' in dshTools
 
-export function parentTokenOf(parent: unknown): ToolExecutionToken | undefined {
-  if (typeof parent === 'symbol') return parent as ToolExecutionToken
-  if (parent && typeof parent === 'object' && 'token' in parent && typeof parent.token === 'symbol') {
-    return parent.token as ToolExecutionToken
-  }
-  return undefined
+export function nestedParentOf(exec: HostTarget & { readonly token: ToolExecutionToken }): NonNullable<ToolExecutionInput['parent']> {
+  const parent = targetKey === undefined ? exec.token : { token: exec.token, [targetKey]: exec[targetKey] }
+  return parent as unknown as NonNullable<ToolExecutionInput['parent']>
 }
 
-export function parentEnvironmentOf(parent: unknown): unknown {
-  if (parent && typeof parent === 'object' && 'environment' in parent) return parent.environment
-  return undefined
-}
-
-export function nestedParentOf(exec: {
-  readonly token: ToolExecutionToken
-  readonly environment?: HostEnvironment
-}): NonNullable<ToolExecutionInput['parent']> {
-  if (usesStructuredParent) {
-    return { token: exec.token, environment: exec.environment } as unknown as NonNullable<ToolExecutionInput['parent']>
-  }
-  return exec.token as unknown as NonNullable<ToolExecutionInput['parent']>
+export function matchesParent(parent: HostToolParent | undefined, expected: HostTarget & { token: ToolExecutionToken }): boolean {
+  if (typeof parent === 'symbol') return parent === expected.token && expected.host === undefined && expected.environment === undefined
+  return parent?.token === expected.token && parent.host === expected.host && parent.environment === expected.environment
 }
 
 export function hostAdmission(exec: HostAdmission): HostAdmission {

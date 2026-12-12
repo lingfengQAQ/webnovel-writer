@@ -7,6 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Tools, { defineTool } from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import Projection from '@deepseek-ai/dsh-session-projection'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { createNativeWriteBridge, nativeToolRuntime, trustedWriteRuntime, type NativeToolRuntime as ToolRuntime } from '../src/native-write'
@@ -297,6 +298,7 @@ describe('受信原生写入桥', () => {
 
   it('trustedWriteRuntime 拒绝未授权调用，并在等待期间授权撤销或定义替换时阻断执行', async () => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionData)
     await ctx.plugin(Projection)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(Tools)
@@ -351,6 +353,21 @@ describe('受信原生写入桥', () => {
       await ctx.fiber.dispose()
     }
   })
+  it('0.3 keeps the exact execution host for nested writes, including an explicit local target', async () => {
+    const token = context().token!
+    expect(nestedParentOf({ token })).toStrictEqual({ token, host: undefined })
+    const host = { id: 'writing-host' as never, cwd: '/work' }
+    const bridge = createNativeWriteBridge({ async execute(input) {
+      expect(input.parent).toStrictEqual({ token, host })
+      expect(bridge.allows(input)).toBe(true)
+      for (const parent of [token, { token }, { token, host: { ...host } }, { token, environment: host }]) {
+        expect(bridge.allows({ ...input, parent })).toBe(false)
+      }
+      return success
+    } })
+    await bridge.write(root, op, { ...context(), token, host })
+  })
+
   it('只放行当前嵌套 callId、parent、Agent 实例、write、目标和正文的完整匹配', async () => {
     let dispatch!: ToolExecutionInput
     let resolve!: (result: ToolExecutionResult) => void

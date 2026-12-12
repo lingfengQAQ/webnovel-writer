@@ -9,7 +9,7 @@
     "test": "vitest --root ../.. run packages/drafting/tests"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0-alpha.3",
+    "@deepseek-ai/cordis": "4.2.0-alpha.4",
     "typescript": "^5.5.0"
   },
   "dependencies": {

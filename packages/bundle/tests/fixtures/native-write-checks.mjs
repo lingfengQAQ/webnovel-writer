@@ -87,6 +87,14 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         assert.equal(writes.length, count + 2, name)
         assert.equal(writes.at(-1).result.isError, false, name)
         assert.equal(writes.at(-1).exec.agent, main)
+        // A local call must still use the running SDK's parent contract.
+        const { parent } = writes.at(-1).exec
+        if (report.baseline.version.startsWith('0.2.2-')) assert.equal(typeof parent, 'symbol')
+        else {
+          const key = report.baseline.version.startsWith('0.2.3-') ? 'environment' : 'host'
+          assert.equal(typeof parent.token, 'symbol')
+          assert.deepEqual(parent, { token: parent.token, [key]: undefined })
+        }
         assert.notEqual(head(), beforeHead)
         assert.match(git('log', '-1', '--format=%s'), /^design:/)
         assert.ok(git('-c', 'core.quotepath=false', 'show', '--name-only', '--format=', 'HEAD').includes(relative))

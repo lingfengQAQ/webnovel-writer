@@ -26,7 +26,7 @@ test('release version binds exact tag, package and changelog', () => {
 
 test('version checks every user tutorial and optional package installation example', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scriptor-doc-versions-'))
-  const files = ['package.json', 'CHANGELOG.md', 'README.md', 'packages/meta/RELEASE_NOTES.md',
+  const files = ['package.json', 'dsh-baseline.json', 'CHANGELOG.md', 'README.md', 'packages/meta/RELEASE_NOTES.md',
     ...['bundle', 'meta', 'embedding-provider', 'companion'].flatMap(name => [`packages/${name}/package.json`, `packages/${name}/README.md`])]
   try {
     for (const file of files) {
@@ -35,6 +35,8 @@ test('version checks every user tutorial and optional package installation examp
     }
     fs.mkdirSync(path.join(root, 'docs/user'), { recursive: true })
     const tutorial = path.join(root, 'docs/user/another-tutorial.md')
+    fs.writeFileSync(tutorial, '本版配套 DSH 0.1.0')
+    assert.throws(() => releaseVersion(root), /Stale current host/)
     for (const sample of ['@linfengqaqtat/dsh-scriptor-retrieval@1.0.0', 'linfengqaqtat-dsh-scriptor-companion-1.0.0.tgz']) {
       fs.writeFileSync(tutorial, sample)
       assert.throws(() => releaseVersion(root), /Stale.*example/)
