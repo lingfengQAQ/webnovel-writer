@@ -32,6 +32,18 @@
 
 <table style="border-collapse: collapse; margin-bottom: 12px;">
 <tr>
+<td width="150" align="center" valign="middle">
+<a href="https://88api.ai/?utm_source=webnovel-writer" target="_blank"><img src="docs/assets/sponsors/88api-logo.png" alt="88API" width="88"/></a>
+</td>
+<td width="550" valign="middle" style="padding: 10px 14px; line-height: 1.45;">
+<strong><a href="https://88api.ai/?utm_source=webnovel-writer">88API</a> — 90+ 模型一站式 API</strong>，<br>
+Claude、GPT、Gemini 官方渠道，长篇创作稳定供应
+</td>
+</tr>
+</table>
+
+<table style="border-collapse: collapse; margin-bottom: 12px;">
+<tr>
 <td style="border: 1px solid #000; padding: 10px 14px; line-height: 1.45;">
 <a href="https://console.x6.ai/register?code=SP8RFCLR" target="_blank"><img src="docs/assets/sponsors/x6-banner.jpg" alt="x6.ai · 一个 Key 调用所有模型 · 低至 1 折" width="728"/></a><br>
 <a href="https://console.x6.ai/register?code=SP8RFCLR">x6.ai</a>：一个 Key 调用所有主流模型，官 Key 直连(可蒸馏)和反代双通道，最低 1 折，注册送免费额度。支持支付宝、Google Pay、Apple Pay、Visa、Mastercard。<br>
