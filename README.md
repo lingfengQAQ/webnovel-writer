@@ -33,9 +33,9 @@
 <table style="border-collapse: collapse; margin-bottom: 12px;">
 <tr>
 <td width="1200" style="border: 1px solid #000; padding: 10px 14px; line-height: 1.45;">
-<a href="https://88api.ai/sign-up?aff=xrgA" target="_blank"><img src="docs/assets/sponsors/88api-banner.png" alt="88API Token聚合平台" width="728"/></a><br>
-感谢 <strong><a href="https://88api.ai/sign-up?aff=xrgA">88API Token聚合平台</a></strong> 赞助本项目！88API 是由香港企业运营的一站式多模型 API 平台。开发者、创作者和 AI 应用用户可通过统一接口调用文本、图像、语音和视频模型，用于 AI 编程、智能翻译、内容创作、配音、图像和视频生成。平台提供高质量 DeepSeek 算力和企业级稳定服务，支持国际主流支付方式，可开具发票。<br>
-<a href="https://88api.ai/sign-up?aff=xrgA"><strong>注册领取专属赠送额度</strong></a> · <a href="https://88api.net">88api.net 官网</a> · API 请求地址 <code>https://api.88api.net</code>
+<a href="https://88api.net/sign-up?aff=xrgA" target="_blank"><img src="docs/assets/sponsors/88api-banner.png" alt="88API Token聚合平台" width="728"/></a><br>
+感谢 <strong><a href="https://88api.net/sign-up?aff=xrgA">88API Token聚合平台</a></strong> 赞助本项目！88API 是由香港企业运营的一站式多模型 API 平台。开发者、创作者和 AI 应用用户可通过统一接口调用文本、图像、语音和视频模型，用于 AI 编程、智能翻译、内容创作、配音、图像和视频生成。平台提供高质量 DeepSeek 算力和企业级稳定服务，支持国际主流支付方式，可开具发票。<br>
+<a href="https://88api.net/sign-up?aff=xrgA"><strong>注册领取专属赠送额度</strong></a> · <a href="https://88api.net">88api.net 官网</a> · API 请求地址 <code>https://api.88api.net</code>
 </td>
 </tr>
 </table>
