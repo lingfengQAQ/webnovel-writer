@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Session, SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { AgentLike } from './novel-tools'
-import { hostAdmission, hostStepOf, nestedParentOf, writingDelegationBase, writingTool } from './host-tools'
+import { nestedParentOf, writingDelegationBase, writingTool, type HostToolStep } from './host-tools'
 import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -123,21 +123,8 @@ export function attachWritingDelegationToAgent(agent: AgentLike): (() => Promise
                 chapter: { type: 'integer', minimum: 1, description: '已明确的全书章号；仅用于任务归属' } },
               required: [...parameters.required ?? [], 'role'],
             },
-            output: {
-              ...current.output,
-              presentationMeta(args, value) {
-                const nativeMeta = current.output.presentationMeta?.(args, value)
-                // rc.1 renders a text receipt without metadata; rc.3 uses a name.
-                // Derive identity only from the validated value, never rendered prose.
-                if (value && typeof value === 'object' && !Array.isArray(value) && value.kind === 'activation') {
-                  const identity: Record<string, string> | undefined = typeof value.subagentId === 'string' && value.subagentId
-                    ? { subagentId: value.subagentId }
-                    : typeof value.name === 'string' && value.name ? { name: value.name } : undefined
-                  if (identity) return { ...(nativeMeta && typeof nativeMeta === 'object' && !Array.isArray(nativeMeta) ? nativeMeta : {}), kind: 'activation', ...identity }
-                }
-                return nativeMeta ?? null
-              },
-            },
+            // Inherit current.output directly (schema, render, presentationMeta).
+            // DSH 0.3.0-rc.1 subagent returns { kind: 'activation', name } and supplies its own presentationMeta.
             async execute(args, exec) {
               const { role, bookId, chapter, ...task } = args as Record<string, unknown>
               if (!isRole(role) || typeof task['prompt'] !== 'string' || exec.agent !== agent) {
@@ -149,23 +136,18 @@ export function attachWritingDelegationToAgent(agent: AgentLike): (() => Promise
               const attribution = Object.keys(assignment).length ? `<!-- scriptor-assignment:v1:${JSON.stringify(assignment)} -->\n` : ''
               const request = { ...task, prompt: marker(role) + attribution + task['prompt'] }
               const creation = { parent: agent, assignment: { role, ...assignment }, prompt: request.prompt }
-              const step = hostStepOf(exec)
-              const resolveSubagent = (caller: unknown, callStep: unknown): ToolDefinition | undefined => {
-                const executable = Reflect.get(scope.tools, 'executable')
-                if (typeof executable === 'function') {
-                  return Reflect.apply(executable, scope.tools, ['subagent', caller, callStep]) as ToolDefinition | undefined
-                }
-                return writingTool(scope, 'subagent', caller as Parameters<typeof scope.tools.get>[1], callStep, { allowOwnedPtc: true })
-              }
-              if (resolveSubagent(exec.agent, step) !== current) throw new Error('当前步骤未提供原生 subagent，未创建助手。')
+              const step = exec.toolStep
+              const resolveSubagent = (caller: unknown, callStep: HostToolStep): ToolDefinition | undefined =>
+                writingTool(scope, 'subagent', caller as Parameters<typeof scope.tools.get>[1], callStep, { allowOwnedPtc: true })
               const pipeline = new ToolExecutionPipeline(scope, { get(name, caller, callStep) {
                 if (name !== 'subagent' || caller !== agent || callStep !== step) return undefined
-                return resolveSubagent(caller, callStep) === current ? current : undefined
+                if (resolveSubagent(caller, callStep) !== current) throw new Error('当前步骤未提供原生 subagent，未创建助手。')
+                return current
               } })
               const prepared = await pipeline.prepare({
                 name: 'subagent', arguments: request, agent: exec.agent, signal: exec.signal,
                 callId: brandString<ToolCallId>(`webnovel-delegate-${randomUUID()}`), rootCallId: exec.rootCallId, parent: nestedParentOf(exec),
-                ...hostAdmission(exec),
+                ...(step === undefined ? {} : { toolStep: step }),
               })
               const outcome = prepared.kind === 'dispatch' ? await creationRole.run(creation, () => pipeline.dispatch(prepared.exec)) : prepared
               const result = await pipeline.complete(prepared.exec, outcome)

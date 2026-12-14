@@ -2,7 +2,7 @@
   "name": "webnovel-writer-v8",
   "private": true,
   "type": "module",
-  "version": "8.4.5",
+  "version": "8.4.6",
   "description": "DSH Scriptor: a long-form fiction writing workspace for DeepSeek Harness",
   "packageManager": "pnpm@11.27.1",
   "scripts": {
@@ -26,10 +26,10 @@
     "release:smoke": "node scripts/release/install-smoke.mjs"
   },
   "engines": {
-    "node": ">=24.21.0"
+    "node": "^24.22.3 || >=26.13.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0-alpha.3",
+    "@deepseek-ai/cordis": "4.2.0",
     "@types/node": "^22.0.0",
     "eslint": "9.39.1",
     "typescript": "^5.5.0",

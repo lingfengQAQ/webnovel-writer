@@ -20,12 +20,12 @@ import {
 
 interface StudyAgent extends WorkflowAgent {
   readonly id: string
-  readonly session: WorkflowAgent['session'] & { readonly header: { readonly cwd?: string } }
+  readonly session: WorkflowAgent['session'] & { readonly header: { readonly cwd?: string; readonly origin?: string } }
   followup(message: UserMessage): void
 }
 
 export interface StudyWebRuntime {
-  readonly agents: { get(id: string): StudyAgent | undefined; roots?(): readonly StudyAgent[] }
+  readonly agents: { get(id: string): StudyAgent | undefined }
 }
 
 export const STUDY_API_PATH = '/api/webnovel/study/'

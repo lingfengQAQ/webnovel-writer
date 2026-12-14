@@ -29,8 +29,8 @@ export interface WorkspaceProps {
   readonly expandSidebar: () => void
   readonly renderSlot: RenderSlot
   readonly useSessions: UseSessions
-  /** rc.3's sidebar declaration injects this per-render scroller capability. */
-  readonly useSectionScroller?: () => { readonly bindScrollerRef: (element: HTMLElement | null) => void }
+  /** DSH 0.3 sidebar declaration unconditionally injects this per-render scroller capability. */
+  readonly useSectionScroller: () => { readonly bindScrollerRef: (element: HTMLElement | null) => void }
 }
 
 export interface ClientHost {
@@ -62,10 +62,6 @@ export interface NativeOpenRequest {
 }
 
 export type NativeOpenFn = (request: NativeOpenRequest, signal?: AbortSignal) => Promise<unknown>
-
-export interface NativeOpenService {
-  openWorkspacePath: NativeOpenFn
-}
 
 const mainSessionCache = new WeakMap<object, { snapshot: SessionList; id: string | undefined }>()
 

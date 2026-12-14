@@ -17,13 +17,13 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { ToolExecutionToken, ToolRuntime } from '@deepseek-ai/dsh-tools'
+import type { ToolCallParent, ToolExecutionToken, ToolHostTarget, ToolRuntime } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
 import { attachFileGateToAgent } from './gates'
 import { attachDraftLengthFeedbackToAgent } from './draft-length-feedback'
 import { attachWorkerPolicyToAgent } from './worker-policy'
 import { acceptWritingTask, attachWritingDelegationToAgent, discardWritingTask, installingWritingRole, noteWritingCreation } from './writing-delegation'
-import { isLiveMainAgent, isWritingAgent, writingCapabilityOf, type MainAgentRegistry, type WritingCapability } from './agent-mode'
+import { isMainAgent, isWritingAgent, writingCapabilityOf, type WritingCapability } from './agent-mode'
 import { uniqueBookRoot, scanBooks } from './bookshelf'
 import { attachStatusToAgent, type SystemPromptLike } from './status-context'
 import { canonicalizePath, isFullyQualifiedPath, isInsidePath } from '@webnovel/core'
@@ -37,7 +37,7 @@ import { StudyService } from './study/service'
 import { createNativeWriteBridge, nativeToolRuntime, trustedWriteRuntime } from './native-write'
 export { nativeToolRuntime } from './native-write'
 export { mountWritingPtcRoot } from './host-tools'
-import { hostAdmission, type HostAdmission, type HostEnvironment, type HostToolParent } from './host-tools'
+import type { HostToolStep } from './host-tools'
 import { BookIndexManager } from './indexing/manager'
 import type { SceneProvider, RerankingProvider } from '@webnovel/core'
 import { indexFailureMessage } from './indexing/notifications'
@@ -313,23 +313,17 @@ function agentCtxGet<T>(agent: AgentLike | undefined, name: string): T | undefin
   return direct === undefined ? undefined : direct as T
 }
 
-/** Exact live identity first, then the ownership contract exposed by this host. */
-function isMainAgent(agent: AgentLike): boolean {
-  const registry = agentCtxGet<MainAgentRegistry>(agent, 'agents')
-  if (typeof registry?.get === 'function') return isLiveMainAgent(agent, registry)
-  return agent.session?.header?.origin !== 'subagent'
-}
-
 /** dsh ToolRunContext 到窄投影 ToolExecContext 的全字段透传（运行时对齐批）。 */
-interface DshToolExec extends HostAdmission {
+interface DshToolExec {
+  readonly toolStep?: HostToolStep
   readonly agent?: unknown
   readonly name?: string
   readonly arguments?: unknown
   readonly callId?: string
   readonly rootCallId?: string
   readonly token?: ToolExecutionToken
-  readonly parent?: HostToolParent
-  readonly environment?: HostEnvironment
+  readonly parent?: ToolCallParent
+  readonly host?: ToolHostTarget
   readonly signal?: AbortSignal
   deferContext?(context: unknown): void
   concludeTurn?(): void
@@ -337,7 +331,7 @@ interface DshToolExec extends HostAdmission {
 
 function toExecContext(exec: DshToolExec): ToolExecContext {
   return {
-    ...hostAdmission(exec),
+    ...(exec.toolStep === undefined ? {} : { toolStep: exec.toolStep }),
     agent: exec.agent as unknown as AgentLike | undefined,
     name: exec.name,
     arguments: exec.arguments,
@@ -345,7 +339,7 @@ function toExecContext(exec: DshToolExec): ToolExecContext {
     rootCallId: exec.rootCallId,
     token: exec.token,
     parent: exec.parent,
-    ...(exec.environment === undefined ? {} : { environment: exec.environment }),
+    ...(exec.host === undefined ? {} : { host: exec.host }),
     signal: exec.signal,
     deferContext: exec.deferContext?.bind(exec),
     concludeTurn: exec.concludeTurn?.bind(exec),

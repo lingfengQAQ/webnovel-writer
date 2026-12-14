@@ -1,6 +1,6 @@
 {
   "name": "@linfengqaqtat/dsh-scriptor-full",
-  "version": "8.4.5",
+  "version": "8.4.6",
   "description": "网文写作工作台完整版（含可选嵌入提供方）",
   "keywords": [
     "dsh-plugin",
@@ -34,6 +34,8 @@
     "README.md",
     "RELEASE_NOTES.md",
     "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "licenses/dsh-preset.txt",
     "presets/*.yml"
   ],
   "author": "lingfengQAQ",
@@ -47,7 +49,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0",
-    "node": ">=24.21.0"
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0",
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

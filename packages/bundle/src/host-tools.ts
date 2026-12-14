@@ -1,65 +1,20 @@
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
-import * as dshTools from '@deepseek-ai/dsh-tools'
-import type { ToolDefinition, ToolExecution, ToolExecutionInput, ToolExecutionToken } from '@deepseek-ai/dsh-tools'
-import * as pipeline from '@deepseek-ai/dsh-tools/pipeline'
+import type { ToolCallParent, ToolDefinition, ToolExecutionInput, ToolExecutionToken, ToolHostTarget } from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 
 type ToolScope = Parameters<Context['tools']['get']>[1]
-export type HostToolParent = ToolExecutionToken | { readonly token: ToolExecutionToken; readonly environment?: unknown }
-export type HostEnvironment = ToolExecution extends { readonly environment?: infer E } ? E : unknown
-export type HostAdmission = Pick<ToolExecutionInput, Extract<keyof ToolExecutionInput, 'toolSet' | 'toolStep'>>
-const usesStructuredParent = 'EnvironmentUnsupportedError' in dshTools
-
-export function parentTokenOf(parent: unknown): ToolExecutionToken | undefined {
-  if (typeof parent === 'symbol') return parent as ToolExecutionToken
-  if (parent && typeof parent === 'object' && 'token' in parent && typeof parent.token === 'symbol') {
-    return parent.token as ToolExecutionToken
-  }
-  return undefined
-}
-
-export function parentEnvironmentOf(parent: unknown): unknown {
-  if (parent && typeof parent === 'object' && 'environment' in parent) return parent.environment
-  return undefined
-}
+export type HostToolStep = ToolExecutionInput['toolStep']
 
 export function nestedParentOf(exec: {
   readonly token: ToolExecutionToken
-  readonly environment?: HostEnvironment
-}): NonNullable<ToolExecutionInput['parent']> {
-  if (usesStructuredParent) {
-    return { token: exec.token, environment: exec.environment } as unknown as NonNullable<ToolExecutionInput['parent']>
-  }
-  return exec.token as unknown as NonNullable<ToolExecutionInput['parent']>
+  readonly host?: ToolHostTarget
+}): ToolCallParent {
+  return { token: exec.token, host: exec.host }
 }
 
-export function hostAdmission(exec: HostAdmission): HostAdmission {
-  const admission: Record<string, unknown> = {}
-  if ('toolSet' in exec) {
-    const toolSet = exec.toolSet
-    if (toolSet !== undefined) admission['toolSet'] = toolSet
-  }
-  if ('toolStep' in exec) {
-    const toolStep = exec.toolStep
-    if (toolStep !== undefined) admission['toolStep'] = toolStep
-  }
-  return admission as HostAdmission
-}
-export function hostStepOf(exec: object): unknown {
-  if ('toolStep' in exec) {
-    const toolStep = exec.toolStep
-    if (toolStep !== undefined) return toolStep
-  }
-  if ('toolSet' in exec) {
-    const toolSet = exec.toolSet
-    if (toolSet !== undefined) return toolSet
-  }
-  return undefined
-}
 interface ProgramRegistry {
   get(name: string): ToolDefinition | undefined
-  bindings(scope?: ToolScope, step?: unknown): readonly ToolDefinition[]
+  bindings(scope?: ToolScope, step?: HostToolStep): readonly ToolDefinition[]
   mountRoot(): () => void
 }
 const owners = new WeakMap<ToolDefinition, ProgramRegistry>()
@@ -67,7 +22,7 @@ const ptcPackage = '@deepseek-ai/dsh-tool-registry-ptc'
 
 export async function mountWritingPtcRoot(ctx: Context, config: unknown): Promise<void> {
   const { PtcToolRegistry } = await import(ptcPackage)
-  const registry: ProgramRegistry = new PtcToolRegistry(ctx, { name: 'run_code', config })
+  const registry: ProgramRegistry = new PtcToolRegistry(ctx, { name: 'run_code', config, host: 'bound' })
   const entry = registry.get('run_code')
   if (!entry || owners.has(entry)) throw new Error('Expected a unique run_code entry from the owning PTC registry')
   ctx.effect(function* () {
@@ -77,9 +32,8 @@ export async function mountWritingPtcRoot(ctx: Context, config: unknown): Promis
   })
 }
 
-function stepDeclares(step: unknown, scope: ToolScope, definition: ToolDefinition): boolean {
-  return step !== null && typeof step === 'object' && 'agent' in step && step.agent === scope
-    && 'declares' in step && typeof step.declares === 'function' && step.declares(definition) === true
+function stepDeclares(step: HostToolStep, scope: ToolScope, definition: ToolDefinition): boolean {
+  return step !== undefined && step.agent === scope && step.declares(definition)
 }
 
 /** Registration-only lookup for mirroring subagent's schema on native or self-owned PTC roots. */
@@ -100,7 +54,7 @@ export function writingTool(
   ctx: Context,
   name: 'subagent' | 'write',
   scope: ToolScope,
-  step?: unknown,
+  step?: HostToolStep,
   options?: { readonly allowOwnedPtc?: boolean },
 ): ToolDefinition | undefined {
   try {
@@ -119,20 +73,9 @@ export function writingTool(
   }
 }
 
-interface WorkerTools {
-  setRoot?(root: object): () => void
-  getAll?(scope: ToolScope): readonly { name: string }[]
-  setExecutor?(executor: object): () => void
-  schemas?(scope: ToolScope): readonly { name: string }[]
-}
 export function workerNative(ctx: Context, agent: ToolScope) {
-  const tools: WorkerTools = ctx.tools
-  if (tools.setRoot && tools.getAll) {
-    const Registry = Reflect.get(pipeline, 'NativeToolRegistry')
-    if (typeof Registry !== 'function') throw new Error('Native tool registry is unavailable')
-    return { stop: tools.setRoot(new Registry()), entries: () => tools.getAll!(agent) }
+  return {
+    stop: ctx.tools.setRoot(new NativeToolRegistry()),
+    entries: () => ctx.tools.getAll(agent),
   }
-  if (!tools.setExecutor || !tools.schemas) throw new Error('Native tool executor is unavailable')
-  const { NativeToolExecutor } = createRequire(import.meta.url)(fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-tool-executor-native')))
-  return { stop: tools.setExecutor(new NativeToolExecutor(ctx)), entries: () => tools.schemas!(agent) }
 }

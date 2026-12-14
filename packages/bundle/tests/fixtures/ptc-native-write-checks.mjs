@@ -4,26 +4,14 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-/** Exercises real AgentLoop + Node/in-process PTC composite design writes, guards and revocation. */
-export async function checkPtcNativeWrites({ root, book, workspace, ctx, service, git, check, report, host, registryRoots = Boolean(host?.registryRoots), toggle }) {
+/** Exercises real AgentLoop + Node PTC composite design writes, guards and revocation. */
+export async function checkPtcNativeWrites({ root, book, workspace, ctx, service, git, check, report, host, toggle }) {
   const core = await import(pathToFileURL(path.join(root, 'native-write-core.mjs')).href)
   const { LlmAdapter, createUserMessage } = await import(host === undefined ? '@deepseek-ai/dsh-llm' : pathToFileURL(host.entry('@deepseek-ai/dsh-llm')).href)
   const { mountWritingPtcRoot, nativeToolRuntime } = await import(pathToFileURL(path.join(root, 'lib/webnovel.mjs')).href)
   await service('workspaceRegistry').create(workspace)
-  if (!registryRoots) ctx.provide('ptcRuntime', {
-    language: 'typescript', isolation: 'in-process-fixture', executionInstructions: '',
-    resolve: request => ({ ...request, cwd: request.cwd ?? workspace, timeoutMs: null }),
-    async run(spec) {
-      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-      try {
-        const value = await new AsyncFunction(...spec.bindings.map(b => b.global), spec.program)(...spec.bindings.map(b => b.functions))
-        return { logs: [], output: [], ...(value === undefined ? {} : { value }) }
-      } catch (error) { return { logs: [], output: [], error: { kind: 'exception', message: String(error) } } }
-    },
-  })
-  if (registryRoots) assert.equal(service('ptcRuntime').isolation, 'process')
-  const rootPackage = registryRoots ? '@deepseek-ai/dsh-tool-registry-ptc' : '@deepseek-ai/dsh-tool-executor-ptc'
-  const ptcHost = await import(host ? pathToFileURL(host.entry(rootPackage)).href : rootPackage)
+  assert.equal(service('ptcRuntime').isolation, 'process')
+  const ptcHost = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-ptc')).href : '@deepseek-ai/dsh-tool-registry-ptc')
 
   const bookId = 'loader-book'
   const contractPath = '作品契约/契约.md'
@@ -106,7 +94,7 @@ export async function checkPtcNativeWrites({ root, book, workspace, ctx, service
   const runToolCode = (toolName, args, readRelative) => {
     const readStmt = readRelative ? `await tools.read(${JSON.stringify({ file_path: path.join(book, readRelative) })});\n` : ''
     const invoke = `await tools.${toolName}(${JSON.stringify(args)})`
-    return registryRoots ? `${readStmt}inspect(${invoke})` : `${readStmt}return ${invoke}`
+    return `${readStmt}inspect(${invoke})`
   }
   class Adapter extends LlmAdapter {
     async * stream(options) {
@@ -148,48 +136,41 @@ export async function checkPtcNativeWrites({ root, book, workspace, ctx, service
 
   report.ptcNativeWrites = {}
   try {
-    if (registryRoots) {
-      await check('默认 PTC 根不暴露隐藏 write 且组合写入失败闭合', async () => {
-        const stockMain = await createPresetAgent(service('agents'), {
-          sessionId: 'ptc-write-stock', meta: { cwd: workspace },
-          agentOptions: { provider: 'ptc-write-fixture', model: 'fixture' },
-        })
-        const stock = stockMain.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
-          new ptcHost.PtcToolRegistry(scope, { name: 'run_code' }).mountRoot()
-        })
-        await stock.await()
-        try {
-          const beforeText = text(contractPath)
-          const beforeHead = head()
-          const trace = await driveTurn('默认 PTC 根不得写入设计真源', [
-            () => call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract }, contractPath), description: '默认 PTC 测试' }),
-            () => done,
-          ], stockMain.agent)
-          const payload = dispatchValue(trace, 'novel_update_contract')
-          assert.equal(payload.ok, false, JSON.stringify(payload))
-          assert.equal(text(contractPath), beforeText)
-          assert.equal(head(), beforeHead)
-          const audits = fs.readdirSync(path.join(book, '.webnovel/operations'))
-            .map(file => JSON.parse(fs.readFileSync(path.join(book, '.webnovel/operations', file), 'utf8')))
-          assert.ok(audits.some(audit => audit.status === 'failed' && audit.targets.includes(contractPath)))
-          report.ptcNativeWrites.stockPtcFailClosed = true
-        } finally {
-          await stock.dispose()
-          await stockMain.dispose()
-        }
+    await check('默认 PTC 根不暴露隐藏 write 且组合写入失败闭合', async () => {
+      const stockMain = await createPresetAgent(service('agents'), {
+        sessionId: 'ptc-write-stock', meta: { cwd: workspace },
+        agentOptions: { provider: 'ptc-write-fixture', model: 'fixture' },
       })
-    }
-
-    const mode = main.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
-      if (registryRoots) return mountWritingPtcRoot(scope, {})
-      scope.tools.setExecutor(new ptcHost.PtcExecutor(scope))
+      const stock = stockMain.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
+        new ptcHost.PtcToolRegistry(scope, { name: 'run_code', host: 'bound' }).mountRoot()
+      })
+      await stock.await()
+      try {
+        const beforeText = text(contractPath)
+        const beforeHead = head()
+        const trace = await driveTurn('默认 PTC 根不得写入设计真源', [
+          () => call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract }, contractPath), description: '默认 PTC 测试' }),
+          () => done,
+        ], stockMain.agent)
+        const payload = dispatchValue(trace, 'novel_update_contract')
+        assert.equal(payload.ok, false, JSON.stringify(payload))
+        assert.equal(text(contractPath), beforeText)
+        assert.equal(head(), beforeHead)
+        const audits = fs.readdirSync(path.join(book, '.webnovel/operations'))
+          .map(file => JSON.parse(fs.readFileSync(path.join(book, '.webnovel/operations', file), 'utf8')))
+        assert.ok(audits.some(audit => audit.status === 'failed' && audit.targets.includes(contractPath)))
+        report.ptcNativeWrites.stockPtcFailClosed = true
+      } finally {
+        await stock.dispose()
+        await stockMain.dispose()
+      }
     })
+
+    const mode = main.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => mountWritingPtcRoot(scope, {}))
     try {
-      if (registryRoots) await mode.await()
+      await mode.await()
       await check('显式 PTC 根支持受信六类单文件设计写入、观察保护与 #167 停轮', async () => {
-        if (registryRoots) {
-          assert.deepEqual(service('tools').getAll(main.agent).map(tool => tool.name), ['run_code'])
-        }
+        assert.deepEqual(service('tools').getAll(main.agent).map(tool => tool.name), ['run_code'])
         const beforeHead = head()
         const beforeContract = text(contractPath)
         const beforeSkeleton = text(skeletonPath)
@@ -233,12 +214,20 @@ export async function checkPtcNativeWrites({ root, book, workspace, ctx, service
         assert.equal(fs.existsSync(path.join(book, newWorldbookPath)), true)
         assert.match(text('世界书/模块声明.md'), /- 人物档案/)
         assert.match(text('世界书/模块声明.md'), /- 世界规则/)
-        assert.equal(dispatchValue(designTrace, 'novel_update_contract').ok, true)
-        assert.equal(dispatchValue(designTrace, 'novel_roll_window').ok, true)
-        assert.equal(dispatchValue(designTrace, 'novel_confirm_worldbook_entry', 1).ok, true)
+        const contractResult = dispatchValue(designTrace, 'novel_update_contract')
+        assert.equal(contractResult.ok, true, `novel_update_contract: ${JSON.stringify(contractResult)}`)
+        const windowResult = dispatchValue(designTrace, 'novel_roll_window')
+        assert.equal(windowResult.ok, true, `novel_roll_window: ${JSON.stringify(windowResult)}`)
+        const worldbookResult = dispatchValue(designTrace, 'novel_confirm_worldbook_entry', 1)
+        assert.equal(worldbookResult.ok, true, `novel_confirm_worldbook_entry: ${JSON.stringify(worldbookResult)}`)
         assert.equal(writes.length, writeCountBefore + 1 + designCases.length)
         for (const item of writes.slice(writeCountBefore)) {
-          assert.equal(item.result.isError, false)
+          assert.equal(item.result.isError, false, JSON.stringify({
+            callId: item.exec.callId,
+            file: item.exec.arguments?.file_path,
+            error: item.result.error,
+            content: item.result.content,
+          }))
           assert.equal(item.exec.agent, main.agent)
           assert.notEqual(item.exec.parent, undefined)
         }
@@ -340,7 +329,7 @@ export async function checkPtcNativeWrites({ root, book, workspace, ctx, service
         assert.ok(study.read(ref).body.includes('不扩展支线，也不改变主角原则。'))
         report.ptcNativeWrites = {
           ...report.ptcNativeWrites,
-          realNode: Boolean(registryRoots),
+          realNode: true,
           unreadRejected: true,
           newWorldbookCreated: true,
           designTargetsCommitted: designCases.length,
@@ -368,34 +357,22 @@ export async function checkPtcNativeWrites({ root, book, workspace, ctx, service
 
         {
           const outsideFile = path.join(workspace, 'outside-book-probe.txt')
-          const offDisplayWrite = !registryRoots
-            ? service('systemPrompt').tools(() => ({ schemas: [{ name: 'write', description: 'display-only marker', parameters: { type: 'object', properties: {} } }] }))
-            : undefined
-          try {
-            const leaked = await nativeToolRuntime(ctx).execute({
-              agent: main.agent, name: 'write',
-              arguments: { file_path: outsideFile, content: 'no-leak' },
-              callId: 'public-ptc-write-probe', rootCallId: 'public-ptc-write-probe', signal: new AbortController().signal,
-            })
-            assert.equal(leaked.isError, true)
-            assert.equal(fs.existsSync(outsideFile), false)
-            const forged = await nativeToolRuntime(ctx).execute({
-              agent: main.agent, name: 'write',
-              arguments: { file_path: outsideFile, content: 'no-leak-forged-parent' },
-              callId: 'public-ptc-forged-parent-probe', rootCallId: 'public-ptc-forged-parent-probe',
-              parent: registryRoots ? { token: Symbol('forged-parent') } : Symbol('forged-parent'),
-              signal: new AbortController().signal,
-            })
-            assert.equal(forged.isError, true)
-            assert.equal(fs.existsSync(outsideFile), false)
-            const lossy = await nativeToolRuntime(ctx).execute({
-              agent: main.agent, name: 'write',
-              arguments: { file_path: outsideFile, content: 'no-leak-lossy', extra: undefined },
-              callId: 'public-ptc-lossy-probe', rootCallId: 'public-ptc-lossy-probe', signal: new AbortController().signal,
-            })
-            assert.equal(lossy.isError, true)
-            assert.equal(fs.existsSync(outsideFile), false)
-          } finally { offDisplayWrite?.() }
+          const leaked = await nativeToolRuntime(ctx).execute({
+            agent: main.agent, name: 'write',
+            arguments: { file_path: outsideFile, content: 'no-leak' },
+            callId: 'public-ptc-write-probe', rootCallId: 'public-ptc-write-probe', signal: new AbortController().signal,
+          })
+          assert.equal(leaked.isError, true)
+          assert.equal(fs.existsSync(outsideFile), false)
+          const forged = await nativeToolRuntime(ctx).execute({
+            agent: main.agent, name: 'write',
+            arguments: { file_path: outsideFile, content: 'no-leak-forged-parent' },
+            callId: 'public-ptc-forged-parent-probe', rootCallId: 'public-ptc-forged-parent-probe',
+            parent: { token: Symbol('forged-parent') },
+            signal: new AbortController().signal,
+          })
+          assert.equal(forged.isError, true)
+          assert.equal(fs.existsSync(outsideFile), false)
         }
 
         const offGuard = service('tools').guard(exec => exec.agent === main.agent && exec.name === 'write' ? 'PTC写入守卫拒绝探针' : undefined)
@@ -411,51 +388,44 @@ export async function checkPtcNativeWrites({ root, book, workspace, ctx, service
           assert.equal(head(), beforeHead)
         } finally { offGuard() }
 
-        if (registryRoots) {
-          await toggle('tool-fs', true)
-          try {
-            const removedTrace = await driveTurn('撤回 tool-fs 后组合写入失败闭合', [
-              () => call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract, content: '撤回后不得写入' }), description: '撤回write探针' }),
-              () => done,
-            ])
-            const removed = dispatchValue(removedTrace, 'novel_update_contract')
-            assert.equal(removed.ok, false)
-            assert.equal(text(contractPath), beforeText)
-            assert.equal(head(), beforeHead)
-          } finally { await toggle('tool-fs', false) }
-
-          const staleTrace = await driveTurn('模型步骤内重载 tool-fs 后旧步骤失效', [
-            async () => {
-              await toggle('tool-fs', true)
-              await toggle('tool-fs', false)
-              return call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract, content: '跨步骤替换不得写入' }), description: '跨步骤失效探针' })
-            },
+        await toggle('tool-fs', true)
+        try {
+          const removedTrace = await driveTurn('撤回 tool-fs 后组合写入失败闭合', [
+            () => call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract, content: '撤回后不得写入' }), description: '撤回write探针' }),
             () => done,
           ])
-          const staleStep = dispatchValue(staleTrace, 'novel_update_contract')
-          assert.equal(staleStep.ok, false)
+          const removed = dispatchValue(removedTrace, 'novel_update_contract')
+          assert.equal(removed.ok, false)
           assert.equal(text(contractPath), beforeText)
           assert.equal(head(), beforeHead)
+        } finally { await toggle('tool-fs', false) }
 
-          const recoveredTrace = await driveTurn('恢复稳定后的下一步重新读写成功', [
-            () => call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract, content: '恢复稳定后的新定位' }, contractPath), description: '恢复稳定写入' }),
-            () => done,
-          ])
-          const recovered = dispatchValue(recoveredTrace, 'novel_update_contract')
-          assert.equal(recovered.ok, true, JSON.stringify(recovered))
-          assert.match(text(contractPath), /恢复稳定后的新定位/)
-        }
+        const staleTrace = await driveTurn('模型步骤内重载 tool-fs 后旧步骤失效', [
+          async () => {
+            await toggle('tool-fs', true)
+            await toggle('tool-fs', false)
+            return call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract, content: '跨步骤替换不得写入' }), description: '跨步骤失效探针' })
+          },
+          () => done,
+        ])
+        const staleStep = dispatchValue(staleTrace, 'novel_update_contract')
+        assert.equal(staleStep.ok, false)
+        assert.equal(text(contractPath), beforeText)
+        assert.equal(head(), beforeHead)
+
+        const recoveredTrace = await driveTurn('恢复稳定后的下一步重新读写成功', [
+          () => call('run_code', { code: runToolCode('novel_update_contract', { bookId, ...contract, content: '恢复稳定后的新定位' }, contractPath), description: '恢复稳定写入' }),
+          () => done,
+        ])
+        const recovered = dispatchValue(recoveredTrace, 'novel_update_contract')
+        assert.equal(recovered.ok, true, JSON.stringify(recovered))
+        assert.match(text(contractPath), /恢复稳定后的新定位/)
         report.ptcNativeWrites.boundariesVerified = true
       })
     } finally {
       await mode.dispose()
-      if (registryRoots) {
-        const { NativeToolRegistry } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-native')).href : '@deepseek-ai/dsh-tool-registry-native')
-        main.agent.ctx.tools.setRoot(new NativeToolRegistry())
-      } else {
-        const { NativeToolExecutor } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-executor-native')).href : '@deepseek-ai/dsh-tool-executor-native')
-        main.agent.ctx.get('tools').setExecutor(new NativeToolExecutor(main.agent.ctx))
-      }
+      const { NativeToolRegistry } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-native')).href : '@deepseek-ai/dsh-tool-registry-native')
+      main.agent.ctx.tools.setRoot(new NativeToolRegistry())
     }
   } finally {
     offResult()

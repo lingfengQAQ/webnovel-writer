@@ -530,11 +530,11 @@ function renderHome(ctx, groups, guides) {
   <div class="section-inner">
     <h2 id="update-title">${esc(ctx.version)} 更新</h2>
     <div class="feature-grid feature-main">
-      <article class="feature"><h3>DSH alpha.4 与 rc.5 双兼容</h3><p>升级基线至 DSH 0.2.3-alpha.4 与 React 19，修复启动与设计写入管道问题，同时向下兼容 rc.1–rc.5。</p></article>
+      <article class="feature"><h3>DSH 0.3.0-rc.1 原生适配</h3><p>全面适配 DSH 0.3.0-rc.1、Cordis 4.2 与 React 19，剔除旧 0.2.x 兼容层并同步写作预设。</p></article>
       <article class="feature"><h3>定稿与送审防护</h3><p>定稿章严格封存，旧备选稿送审前先验版本并显式确认，吃书补偿保全来源草稿与字数。</p></article>
       <article class="feature"><h3>可选 PTC 委派与写入</h3><p>提供可选 <code>/ptc</code> 入口支持受控写作委派与受信设计写入，默认配置不受影响。</p></article>
     </div>
-    <p>旧版本待定稿包须重新准备并核对，历史书仓先备份并预览整仓升级。检索和桌宠同步兼容版本与 React 19。</p>
+    <p>旧版本待定稿包须重新准备并核对，历史书仓先备份并预览整仓升级。DSH 0.2.2-rc.1–0.2.3-alpha.4 用户请留在 8.4.5，更早版本见安装教程版本对应表。</p>
     <p class="home-links"><a href="docs/upgrade-backup.html">升级与草稿留档 →</a><a href="${esc(ctx.release)}">完整更新与下载 →</a></p>
   </div>
 </section>

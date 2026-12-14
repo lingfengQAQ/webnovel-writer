@@ -72,7 +72,7 @@ function linkHostDependencies(fixtureRoot: string) {
   } else {
     const host = loadSourceHost(source)
     fs.mkdirSync(path.join(fixtureRoot, 'node_modules', '@deepseek-ai'), { recursive: true })
-    for (const name of ['cordis', 'dsh-tools', host.registryRoots ? 'dsh-tool-registry-ptc' : 'dsh-tool-executor-native', 'dsh-llm', 'dsh-session', 'dsh-credentials', 'dsh-skill-filesystem']) {
+    for (const name of ['cordis', 'dsh-tools', 'dsh-tool-registry-ptc', 'dsh-llm', 'dsh-session', 'dsh-credentials', 'dsh-skill-filesystem']) {
       fs.symlinkSync(host.get(`@deepseek-ai/${name}`).directory, path.join(fixtureRoot, 'node_modules', '@deepseek-ai', name), 'junction')
     }
   }
@@ -102,7 +102,7 @@ beforeAll(async () => {
     platform: 'node',
     target: 'node20',
     format: 'esm',
-    external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tool-executor-native', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
+    external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
     legalComments: 'none',
     banner: { js: "import { createRequire as __createRequire } from 'node:module'\nconst require = __createRequire(import.meta.url)" },
   })

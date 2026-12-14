@@ -7,6 +7,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Tools, { defineTool } from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import SessionDataPersisted from '@deepseek-ai/dsh-session-data-persisted'
 import Projection from '@deepseek-ai/dsh-session-projection'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { createNativeWriteBridge, nativeToolRuntime, trustedWriteRuntime, type NativeToolRuntime as ToolRuntime } from '../src/native-write'
@@ -134,169 +135,9 @@ describe('受信原生写入桥', () => {
     }
   })
 
-  it('旧版 0.2.2 公开 nativeToolRuntime 拒绝展示声明提权、公开嵌套调用及有损参数序列化', async () => {
-    const agent = context().agent!
-    let writeRuns = 0
-    let executorCalls = 0
-    const dispatchedNames: string[] = []
-    const writeDef = defineTool({
-      name: 'write', description: 'Legacy write', parameters: {},
-      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
-      execute: () => { writeRuns++; return 'written' },
-    })
-    const legacyCtx = new Context()
-    // Independent display-only prompt provider advertises `write`, while the selected executor is PTC (`run_code` only).
-    let executorDirectTools = ['run_code']
-    legacyCtx.provide('systemPrompt', {
-      assemble: async () => ({ tools: [{ name: 'run_code' }, { name: 'write' }] }),
-    })
-    legacyCtx.provide('tools', {
-      executable: (name: string) => name === 'write' ? writeDef : undefined,
-      checkGuards: () => undefined,
-      execute: async (batch: { calls: Array<{ id: string; name: string; arguments: string }> }) => {
-        executorCalls++
-        for (const call of batch.calls) dispatchedNames.push(call.name)
-        return {
-          results: batch.calls.map(call => ({
-            callId: call.id,
-            result: executorDirectTools.includes(call.name)
-              ? { isError: false, value: writeDef.execute(JSON.parse(call.arguments), {} as never), content: [] }
-              : { isError: true, content: [{ type: 'text', text: 'only run_code is callable directly' }], error: { message: 'only run_code is callable directly' } },
-          })),
-        }
-      },
-    })
-    try {
-      const runtime = nativeToolRuntime(legacyCtx)
-      // Under PTC, even when another systemPrompt provider declares `write`, both direct and nested public calls fail with zero executions.
-      const directPtc = await runtime.execute({
-        callId: 'legacy-ptc-direct' as never, agent: agent as never,
-        signal: new AbortController().signal, name: 'write', arguments: {},
-      })
-      expect(directPtc.isError).toBe(true)
-      const forgedNestedPtc = await runtime.execute({
-        callId: 'legacy-ptc-forged' as never, agent: agent as never, parent: Symbol('forged') as never,
-        signal: new AbortController().signal, name: 'write', arguments: {},
-      })
-      expect(forgedNestedPtc.isError).toBe(true)
-      expect(writeRuns).toBe(0)
-
-      // Under Native executor, lossy arguments (including self-shrinking arrays) are rejected BEFORE invoking tools.execute,
-      // and optional undefined properties are read at most once even on the rejection path.
-      executorDirectTools = ['write']
-      const callsBeforeLossy = executorCalls
-      const sparse = [1]
-      sparse.length = 2
-      const shrinking: unknown[] = [0, 1]
-      Object.defineProperty(shrinking, '0', {
-        enumerable: true, configurable: true,
-        get() { shrinking.pop(); return 0 },
-      })
-      let optionalReads = 0
-      const countedUndefined = Object.defineProperty({ file_path: 'a.md' }, 'optional', {
-        enumerable: true, configurable: true,
-        get() { optionalReads++; return undefined },
-      })
-      for (const badArgs of [
-        countedUndefined,
-        shrinking,
-        { count: Number.NaN },
-        { count: Number.POSITIVE_INFINITY },
-        { count: -0 },
-        sparse,
-        new Date(),
-      ]) {
-        const rejected = await runtime.execute({
-          callId: 'legacy-lossy-args' as never, agent: agent as never,
-          signal: new AbortController().signal, name: 'write', arguments: badArgs,
-        })
-        expect(rejected.isError).toBe(true)
-      }
-      expect(optionalReads).toBe(1)
-      expect(executorCalls).toBe(callsBeforeLossy)
-      expect(writeRuns).toBe(0)
-
-      const nestedNative = await runtime.execute({
-        callId: 'legacy-native-nested' as never, agent: agent as never, parent: Symbol('native-parent') as never,
-        signal: new AbortController().signal, name: 'write', arguments: { file_path: 'a.md', content: 'ok' },
-      })
-      expect(nestedNative.isError).toBe(true)
-      expect(executorCalls).toBe(callsBeforeLossy)
-      expect(writeRuns).toBe(0)
-
-      // Tool name is read exactly once up front; a mutating getter cannot swap the dispatched batch tool name after admission.
-      let nameReads = 0
-      const mutatingNameInput = {
-        callId: 'legacy-native-direct' as never,
-        agent: agent as never,
-        signal: new AbortController().signal,
-        get name() { return ++nameReads === 1 ? 'write' : 'bash' },
-        arguments: { file_path: 'a.md', content: 'ok' },
-      }
-      const allowed = await runtime.execute(mutatingNameInput)
-      expect(allowed.isError).toBe(false)
-      expect(nameReads).toBe(1)
-      expect(dispatchedNames.at(-1)).toBe('write')
-      expect(executorCalls).toBe(callsBeforeLossy + 1)
-      expect(writeRuns).toBe(1)
-
-      // Top-level throwing `input.arguments` getter settles cleanly with original error, 1 read, 0 executor calls, and 1 `tools/result`.
-      const emittedResults: Array<{ callId: string; isError: boolean; message?: string }> = []
-      const offResult = legacyCtx.on('tools/result', (exec, result) => {
-        emittedResults.push({ callId: exec.callId, isError: result.isError, message: result.isError ? result.error.message : undefined })
-      })
-      try {
-        const callsBeforeThrow = executorCalls
-        let topDirectReads = 0
-        const topDirectResult = await runtime.execute({
-          callId: 'legacy-top-arg-throw-direct' as never,
-          agent: agent as never,
-          signal: new AbortController().signal,
-          name: 'write',
-          get arguments() { topDirectReads++; throw new Error('top-level arguments getter exploded') },
-        })
-        expect(topDirectResult.isError).toBe(true)
-        if (topDirectResult.isError) expect(topDirectResult.error.message).toContain('top-level arguments getter exploded')
-        expect(topDirectReads).toBe(1)
-        expect(executorCalls).toBe(callsBeforeThrow)
-        expect(emittedResults.filter(item => item.callId === 'legacy-top-arg-throw-direct')).toHaveLength(1)
-
-        let topNestedReads = 0
-        const topNestedResult = await runtime.execute({
-          callId: 'legacy-top-arg-throw-nested' as never,
-          agent: agent as never,
-          parent: Symbol('nested-parent') as never,
-          signal: new AbortController().signal,
-          name: 'write',
-          get arguments() { topNestedReads++; throw new Error('nested top-level getter exploded') },
-        })
-        expect(topNestedResult.isError).toBe(true)
-        if (topNestedResult.isError) expect(topNestedResult.error.message).toContain('nested top-level getter exploded')
-        expect(topNestedReads).toBe(1)
-        expect(executorCalls).toBe(callsBeforeThrow)
-        expect(emittedResults.filter(item => item.callId === 'legacy-top-arg-throw-nested')).toHaveLength(1)
-
-        // 5,000-level deep plain object snapshots and serializes iteratively without hitting call-stack overflow.
-        let deep: unknown = 'leaf'
-        for (let i = 0; i < 5000; i++) deep = { a: deep }
-        const deepResult = await runtime.execute({
-          callId: 'legacy-deep-5000' as never,
-          agent: agent as never,
-          signal: new AbortController().signal,
-          name: 'write',
-          arguments: deep,
-        })
-        expect(deepResult.isError).toBe(false)
-        expect(executorCalls).toBe(callsBeforeThrow + 1)
-        expect(writeRuns).toBe(2)
-      } finally { offResult() }
-    } finally {
-      await legacyCtx.fiber.dispose()
-    }
-  })
-
   it('trustedWriteRuntime 拒绝未授权调用，并在等待期间授权撤销或定义替换时阻断执行', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionDataPersisted)
     await ctx.plugin(Projection)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(Tools)
@@ -351,6 +192,136 @@ describe('受信原生写入桥', () => {
       await ctx.fiber.dispose()
     }
   })
+
+  it('查找异常与非法旧式父参数在公开与私有运行时均统一结算，不外抛且恰好发一次 tools/result', async () => {
+    const ctx = new Context()
+    let bodyRuns = 0
+    let resultEvents = 0
+    let lookupThrows = false
+    let seenParent: unknown
+    let seenHost: unknown
+    const write = defineTool({
+      name: 'write', host: 'bound', description: 'probe', parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+      execute: (_args, exec) => { bodyRuns++; seenParent = exec.parent; seenHost = exec.host; return 'ok' },
+    })
+    ctx.provide('tools', {
+      get: (name: string) => {
+        if (lookupThrows) throw new Error('registry error')
+        return name === 'write' ? write : undefined
+      },
+      checkGuards: () => undefined,
+    })
+    ctx.on('tools/result', () => { resultEvents++ })
+    const publicRuntime = nativeToolRuntime(ctx)
+    const privateRuntime = trustedWriteRuntime(ctx, () => true)
+    const base = { callId: 'probe' as never, signal: new AbortController().signal, agent: { id: 'a' } as never, name: 'write', arguments: {} }
+    try {
+      // Legacy bare Symbol parent is rejected cleanly on both runtimes.
+      for (const runtime of [publicRuntime, privateRuntime]) {
+        bodyRuns = 0; resultEvents = 0
+        const denied = await runtime.execute({ ...base, parent: Symbol('legacy') as never })
+        expect(denied.isError).toBe(true)
+        expect(denied.error?.message).toMatch(/ToolCallParent/)
+        expect(bodyRuns).toBe(0)
+        expect(resultEvents).toBe(1)
+      }
+
+      // Throwing arguments getter is read once, runs 0 times, settles 1 tools/result on both runtimes.
+      for (const runtime of [publicRuntime, privateRuntime]) {
+        let argReads = 0
+        bodyRuns = 0; resultEvents = 0
+        const input = Object.defineProperties({ ...base }, {
+          arguments: { enumerable: true, get() { argReads++; throw new Error('bad argument getter') } },
+        })
+        const failed = await runtime.execute(input)
+        expect(failed.isError).toBe(true)
+        expect(argReads).toBe(1)
+        expect(bodyRuns).toBe(0)
+        expect(resultEvents).toBe(1)
+      }
+
+      // Registry lookup exception settles through ToolExecutionPipeline on both runtimes without rejecting.
+      lookupThrows = true
+      for (const runtime of [publicRuntime, privateRuntime]) {
+        bodyRuns = 0; resultEvents = 0
+        const failed = await runtime.execute(base)
+        expect(failed.isError).toBe(true)
+        expect(failed.error?.message).toContain('registry error')
+        expect(bodyRuns).toBe(0)
+        expect(resultEvents).toBe(1)
+      }
+      lookupThrows = false
+
+      // Single-read parent snapshot: read-once valid parent executes once preserving exact host identity;
+      // mutating symbol->object parent and throwing parent getter both settle once with 0 executions.
+      for (const runtime of [publicRuntime, privateRuntime]) {
+        const hostRef = { id: 'host-identity-check' }
+        const tokenRef = Symbol('stable-token')
+        let parentReads = 0
+        let argReads = 0
+        bodyRuns = 0; resultEvents = 0; seenParent = undefined; seenHost = undefined
+        const readOnceInput = Object.defineProperties({ ...base }, {
+          parent: {
+            enumerable: true,
+            get() {
+              parentReads++
+              if (parentReads > 1) throw new Error('parent getter read more than once')
+              return { token: tokenRef, host: hostRef }
+            },
+          },
+          arguments: {
+            enumerable: true,
+            get() { argReads++; return {} },
+          },
+        })
+        const ok = await runtime.execute(readOnceInput)
+        expect(ok.isError).toBe(false)
+        expect(parentReads).toBe(1)
+        expect(argReads).toBe(1)
+        expect(bodyRuns).toBe(1)
+        expect(resultEvents).toBe(1)
+        expect(seenParent).toEqual({ token: tokenRef, host: hostRef })
+        expect((seenParent as { host?: unknown }).host).toBe(hostRef)
+        expect(seenHost).toBe(hostRef)
+
+        // First read returns bare Symbol, second read would return valid object: must reject using first read only.
+        parentReads = 0; bodyRuns = 0; resultEvents = 0; seenParent = undefined
+        const mutatingInput = Object.defineProperties({ ...base }, {
+          parent: {
+            enumerable: true,
+            get() {
+              parentReads++
+              return parentReads === 1 ? Symbol('legacy-first') : { token: tokenRef, host: undefined }
+            },
+          },
+        })
+        const rejectedMutating = await runtime.execute(mutatingInput)
+        expect(rejectedMutating.isError).toBe(true)
+        expect(rejectedMutating.error?.message).toMatch(/ToolCallParent/)
+        expect(parentReads).toBe(1)
+        expect(bodyRuns).toBe(0)
+        expect(resultEvents).toBe(1)
+
+        // First read of parent throws: settles cleanly without rejecting Promise, 0 body executions, 1 tools/result.
+        parentReads = 0; bodyRuns = 0; resultEvents = 0
+        const throwingParentInput = Object.defineProperties({ ...base }, {
+          parent: {
+            enumerable: true,
+            get() { parentReads++; throw new Error('parent getter exploded') },
+          },
+        })
+        const rejectedThrow = await runtime.execute(throwingParentInput)
+        expect(rejectedThrow.isError).toBe(true)
+        expect(rejectedThrow.error?.message).toContain('parent getter exploded')
+        expect(parentReads).toBe(1)
+        expect(bodyRuns).toBe(0)
+        expect(resultEvents).toBe(1)
+      }
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
   it('只放行当前嵌套 callId、parent、Agent 实例、write、目标和正文的完整匹配', async () => {
     let dispatch!: ToolExecutionInput
     let resolve!: (result: ToolExecutionResult) => void
@@ -367,10 +338,9 @@ describe('受信原生写入桥', () => {
     expect(Reflect.get(dispatch, 'toolStep')).toBe(toolStep)
     expect(dispatch.arguments).toEqual({ file_path: path.resolve(root, op.relPath), content: op.content })
     expect(bridge.allows(dispatch)).toBe(true)
-    expect(bridge.allows({ ...dispatch, parent: exec.token })).toBe(true)
     for (const changed of [
-      { callId: 'unrelated-call' }, { parent: Symbol('unrelated') }, { parent: { token: Symbol('unrelated'), environment: undefined } },
-      { parent: { token: exec.token!, environment: { id: 'remote-env' } } }, { parent: undefined },
+      { callId: 'unrelated-call' }, { parent: exec.token }, { parent: Symbol('unrelated') }, { parent: { token: Symbol('unrelated'), host: undefined } },
+      { parent: { token: exec.token!, host: { id: 'remote-host' } } }, { parent: undefined },
       { agent: { id: 'main' } }, { name: 'edit' }, { name: 'read' },
       { toolStep: undefined }, { toolStep: { agent: base.agent, declares: () => true } },
       { arguments: { file_path: path.resolve(root, '作品契约/契约.md'), content: op.content } },

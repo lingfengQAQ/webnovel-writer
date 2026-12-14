@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { createPresetAgent, resumePresetAgent } from './preset-agents.mjs'
 
 const labels = { drafting: '正文起草', polish: '润色', revision: '改稿', review: '审读', settle: '沉淀对账' }
-export async function checkWorkerPolicy({ root, book, workspace, ctx, service, check, report, host, registryRoots = Boolean(host?.registryRoots), execute, toggle, settingsProfile, toolCatalog }) {
+export async function checkWorkerPolicy({ root, book, workspace, ctx, service, check, report, host, execute, toggle, settingsProfile, toolCatalog }) {
   const { LlmAdapter, createUserMessage } = await import(host === undefined ? '@deepseek-ai/dsh-llm' : pathToFileURL(host.entry('@deepseek-ai/dsh-llm')).href)
   const { WorkflowObserver, observeWorkflow, resolveWorkflowChild } = await import(pathToFileURL(path.join(root, 'workflow-observer.mjs')).href)
   const workflow = new WorkflowObserver()
@@ -94,11 +94,8 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
     })
     main.agent.followup(createUserMessage({ content: [{ type: 'text', text: '执行本次受控委派。' }], source: { kind: 'user' } }))
   })
-  const waitForWork = () => {
-    const runtime = service('subagents')
-    return typeof runtime.waitForTreeWork === 'function' ? runtime.waitForTreeWork(main.agent) : runtime.waitForChildren(main.agent)
-  }
-  const entries = (tools, agent) => registryRoots ? tools.getAll(agent) : tools.schemas(agent)
+  const waitForWork = () => service('subagents').waitForTreeWork(main.agent)
+  const entries = (tools, agent) => tools.getAll(agent)
   const novelNames = () => entries(service('tools'), main.agent).map(tool => tool.name).filter(name => name.startsWith('novel_')).sort()
   const startCase = async (role, options = {}) => {
     const key = String(++serial)
@@ -114,7 +111,7 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
       const before = main.agent.session.seq
       pendingRootCall = options.protocol === 'native'
         ? { id: test.callId, name: 'novel_delegate', args }
-        : { id: test.callId, name: 'run_code', args: { code: registryRoots ? `inspect(await tools.novel_delegate(${JSON.stringify(args)}))` : `return await tools.novel_delegate(${JSON.stringify(args)})`, description: '受控PTC委派' } }
+        : { id: test.callId, name: 'run_code', args: { code: `inspect(await tools.novel_delegate(${JSON.stringify(args)}))`, description: '受控PTC委派' } }
       await driveParent()
       const trace = main.agent.session.snapshotEvents().slice(before)
       const event = trace.find(event => options.protocol === 'native'
@@ -125,7 +122,9 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
       assert.equal(result.isError, false)
       assert.match(result.content[0]?.text, /^started subagent /)
       assert.equal(event.data.meta?.kind, 'activation')
-      test.childId = event.data.meta.subagentId ?? await resolveWorkflowChild(ctx, main.agent, event.data.meta.name)
+      assert.equal(event.data.meta?.subagentId, undefined)
+      assert.equal(typeof event.data.meta?.name, 'string')
+      test.childId = await resolveWorkflowChild(ctx, main.agent, event.data.meta.name)
       test.callId = options.protocol === 'native' ? test.callId : event.data.subCallId
       assert.equal(typeof test.childId, 'string')
       return test
@@ -140,9 +139,11 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
     } })
     assert.equal(result.isError, false, JSON.stringify(result))
     assert.equal(result.value.kind, 'activation')
+    assert.equal(result.value.subagentId, undefined)
+    assert.equal(typeof result.value.name, 'string')
     assert.match(result.content[0]?.text, /^started subagent /)
     assert.throws(() => JSON.parse(result.content[0]?.text), 'native rendering must not be replaced with synthetic JSON')
-    test.childId = result.value.subagentId ?? await resolveWorkflowChild(ctx, main.agent, result.value.name)
+    test.childId = await resolveWorkflowChild(ctx, main.agent, result.value.name)
     assert.equal(typeof test.childId, 'string')
     return test
   }
@@ -242,30 +243,14 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
           assert.equal(created, 0)
         } finally { offGuard(); offCreated() }
       }
-      // As in the existing PTC host probe, only the program sandbox is controlled.
-      // Registry dispatch, durable events, child creation and policies are native.
-      if (!registryRoots) ctx.provide('ptcRuntime', {
-        language: 'typescript', isolation: 'in-process-fixture', executionInstructions: '',
-        resolve: request => ({ ...request, cwd: request.cwd ?? workspace, timeoutMs: null }),
-        async run(spec) {
-          const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-          try {
-            const value = await new AsyncFunction(...spec.bindings.map(binding => binding.global), spec.program)(...spec.bindings.map(binding => binding.functions))
-            return { logs: [], ...(value === undefined ? {} : { value }) }
-          } catch (error) { return { logs: [], error: { kind: 'exception', message: String(error) } } }
-        },
-      })
-      if (registryRoots) assert.equal(service('ptcRuntime').isolation, 'process')
-      const rootPackage = registryRoots ? '@deepseek-ai/dsh-tool-registry-ptc' : '@deepseek-ai/dsh-tool-executor-ptc'
-      const ptcHost = await import(host ? pathToFileURL(host.entry(rootPackage)).href : rootPackage)
+      assert.equal(service('ptcRuntime').isolation, 'process')
+      const ptcHost = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-ptc')).href : '@deepseek-ai/dsh-tool-registry-ptc')
       const { mountWritingPtcRoot } = await import(pathToFileURL(path.join(root, 'lib/webnovel.mjs')).href)
       const rejectedProgram = async beforeReply => {
         const before = main.agent.session.seq
         const id = `denied-${++serial}`
         pendingRootCall = { id, name: 'run_code', beforeReply, args: {
-          code: registryRoots
-            ? 'inspect(await tools.novel_delegate({role:"review",description:"denial probe",prompt:"must not start"}))'
-            : 'return await tools.novel_delegate({role:"review",description:"denial probe",prompt:"must not start"})',
+          code: 'inspect(await tools.novel_delegate({role:"review",description:"denial probe",prompt:"must not start"}))',
           description: '验证撤权',
         } }
         await driveParent()
@@ -273,24 +258,19 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
         assert.equal(result?.data.message.isError, true)
         return result.data.message
       }
-      if (registryRoots) {
-        const stock = main.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
-          const registry = new ptcHost.PtcToolRegistry(scope, { name: 'run_code' })
-          registry.mountRoot()
-          assert.ok(!registry.bindings(main.agent).some(tool => tool.name === 'novel_delegate'))
-        })
-        await stock.await()
-        assert.ok(service('tools').get('run_code', main.agent), `stock PTC did not mount: ${stock.state}, worker runtime ${Boolean(main.agent.ctx.get('ptcRuntime'))}`)
-        await rejectedProgram()
-        await stock.dispose()
-      }
-      const mode = main.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
-        if (registryRoots) return mountWritingPtcRoot(scope, {})
-        scope.tools.setExecutor(new ptcHost.PtcExecutor(scope))
+      const stock = main.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
+        const registry = new ptcHost.PtcToolRegistry(scope, { name: 'run_code', host: 'bound' })
+        registry.mountRoot()
+        assert.ok(!registry.bindings(main.agent).some(tool => tool.name === 'novel_delegate'))
       })
+      await stock.await()
+      assert.ok(service('tools').get('run_code', main.agent), `stock PTC did not mount: ${stock.state}, worker runtime ${Boolean(main.agent.ctx.get('ptcRuntime'))}`)
+      await rejectedProgram()
+      await stock.dispose()
+      const mode = main.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => mountWritingPtcRoot(scope, {}))
       try {
-        if (registryRoots) await mode.await()
-        if (registryRoots) assert.deepEqual(entries(service('tools'), main.agent).map(tool => tool.name), ['run_code'])
+        await mode.await()
+        assert.deepEqual(entries(service('tools'), main.agent).map(tool => tool.name), ['run_code'])
         const ptc = await startCase('review', { hold: true, protocol: 'ptc' })
         await ptc.entered.promise
         assert.equal((await readWorkflow(main.agent)).calls.find(call => call.id === ptc.callId)?.state, 'running')
@@ -315,19 +295,14 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
             })
             assert.equal(created, 0)
           } finally { offCreated() }
-          report.workerPolicy.ptcAuthorization = { realNode: Boolean(registryRoots), nativeGuard: true, ptcGuard: true, removed: true, staleStep: true, deniedChildren: created }
+          report.workerPolicy.ptcAuthorization = { realNode: true, nativeGuard: true, ptcGuard: true, removed: true, staleStep: true, deniedChildren: created }
         }
       } finally {
         await mode.dispose()
-        // Executor teardown intentionally leaves an unavailable selection;
+        // Registry teardown intentionally leaves an unavailable selection;
         // the fixture explicitly returns this parent to native execution.
-        if (registryRoots) {
-          const { NativeToolRegistry } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-native')).href : '@deepseek-ai/dsh-tool-registry-native')
-          main.agent.ctx.tools.setRoot(new NativeToolRegistry())
-        } else {
-          const { NativeToolExecutor } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-executor-native')).href : '@deepseek-ai/dsh-tool-executor-native')
-          main.agent.ctx.get('tools').setExecutor(new NativeToolExecutor(main.agent.ctx))
-        }
+        const { NativeToolRegistry } = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-native')).href : '@deepseek-ai/dsh-tool-registry-native')
+        main.agent.ctx.tools.setRoot(new NativeToolRegistry())
       }
       report.workerPolicy.nativeDurableReceipts = { native: true, ptc: true, renderedTextPreserved: true }
     })
@@ -347,9 +322,8 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
       await toggle('webnovel', true)
       assert.deepEqual(novelNames(), [])
       const callsBeforeDisable = shells
-      const unavailable = registryRoots ? 'TOOL_REGISTRY_UNAVAILABLE' : 'TOOL_EXECUTOR_UNAVAILABLE'
-      await assert.rejects(execute(child, 'pwsh', {}), error => error.code === unavailable)
-      await assert.rejects(service('systemPrompt').assemble({ agent: child, scope: child }), error => error.code === unavailable)
+      await assert.rejects(execute(child, 'pwsh', {}), error => error.code === 'TOOL_REGISTRY_UNAVAILABLE')
+      await assert.rejects(service('systemPrompt').assemble({ agent: child, scope: child }), error => error.code === 'TOOL_REGISTRY_UNAVAILABLE')
       assert.equal(shells, callsBeforeDisable)
       await toggle('webnovel', false)
       assert.deepEqual(novelNames(), [...toolCatalog.production].sort())
@@ -365,7 +339,7 @@ export async function checkWorkerPolicy({ root, book, workspace, ctx, service, c
       const restarted = await settingsProfile.start('worker-restart')
       try {
         const parent = await resumePresetAgent(restarted.get('agents'), { resumeSessionId: 'worker-main' })
-        const saved = await restarted.get('agents').resume({ parentAgent: parent.agent, resumeSessionId: test.childId,
+        const saved = await restarted.get('agents').resume({ resumeSessionId: test.childId,
           setup: async scope => { await scope.get('agentPresets').mount(scope, 'standard') },
         })
         const assembly = await restarted.get('systemPrompt').assemble({ agent: saved.agent, scope: saved.agent })

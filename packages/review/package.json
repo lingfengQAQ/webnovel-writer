@@ -12,14 +12,14 @@
     "@webnovel/core": "workspace:*"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0-alpha.3",
+    "@deepseek-ai/cordis": "4.2.0",
     "typescript": "^5.5.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.1.0 || >=4.2.0-alpha.3 <5.0.0-0"
+    "@deepseek-ai/cordis": "^4.2.0"
   },
   "license": "GPL-3.0-only",
   "engines": {
-    "node": ">=24.21.0"
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

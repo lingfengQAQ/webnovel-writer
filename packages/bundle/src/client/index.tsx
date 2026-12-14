@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ClientHost, NativeOpenFn, NativeOpenRequest, NativeOpenService } from './host'
+import type { ClientHost, NativeOpenFn, NativeOpenRequest } from './host'
 import { IconBook } from './icons'
 import { HintTooltip } from './tooltip'
 import type { StudyDocument } from '../study/types'
@@ -151,65 +151,98 @@ export function apply(host: ClientHost) {
 export function openNativeDocumentPath(host: Pick<ClientHost, 'get' | 'remote'>, target: string): (() => Promise<unknown>) | undefined {
   const desktopFiles = (host.get('remote.desktopFiles') ?? host.remote?.['desktopFiles']) as { open?: NativeOpenFn } | undefined
   if (typeof desktopFiles?.open === 'function') return () => desktopFiles.open!({ path: target })
-  const sessionRemote = (host.get('remote.session') ?? host.remote?.['session']) as Partial<NativeOpenService> | undefined
-  if (typeof sessionRemote?.openWorkspacePath === 'function') return () => sessionRemote.openWorkspacePath!({ path: target })
   return undefined
+}
+
+interface NativeOpenMount {
+  active: boolean
+  readonly host: Pick<ClientHost, 'sessions'>
+  readonly openResolved: (sessionId: string, path: string, signal?: AbortSignal) => Promise<{ readonly opened: boolean } | undefined>
+}
+
+interface SharedNativeOpenRecord {
+  readonly originalDescriptor: PropertyDescriptor | undefined
+  readonly wrapper: NativeOpenFn | ((this: unknown) => NativeOpenFn)
+  readonly mounts: Set<NativeOpenMount>
+}
+
+const nativeOpenRecords = new WeakMap<object, SharedNativeOpenRecord>()
+
+function latestActiveMount(mounts: ReadonlySet<NativeOpenMount>): NativeOpenMount | undefined {
+  let latest: NativeOpenMount | undefined
+  for (const mount of mounts) if (mount.active) latest = mount
+  return latest
 }
 
 export function installNativeOpenInterceptors(
   host: Pick<ClientHost, 'inject' | 'sessions'>,
   openResolved: (sessionId: string, path: string, signal?: AbortSignal) => Promise<{ readonly opened: boolean } | undefined>,
 ): void {
-  const interceptNativeOpen = (serviceKey: 'remote.desktopFiles' | 'remote.session', methodName: 'open' | 'openWorkspacePath') => {
-    host.inject([serviceKey], scope => scope.effect(() => {
-      const remote = scope.get(serviceKey) as Record<string, unknown> | undefined
-      const original = remote?.[methodName]
-      if (!remote || typeof original !== 'function') return () => {}
-      const descriptor = Object.getOwnPropertyDescriptor(remote, methodName)
-      let active = true
-      const wrap = (fallback: NativeOpenFn): NativeOpenFn => async (request: NativeOpenRequest, signal?: AbortSignal) => {
-        // Explicit desktop actions (e.g. "Show in folder" reveal or external app handoff) and callbacks retained past disposal must bypass the in-app editor.
-        if (!active || request.action !== undefined || request.application !== undefined) {
-          return fallback(request, signal)
-        }
-        const id = mainSessionOf(host)
-        if (id) {
-          try {
-            const handled = await openResolved(id, request.path.replace(/#L\d+(?:-L?\d+)?$/, ''), signal)
-            if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-            if (handled) return { ok: true, value: handled }
-          } catch (error) { if (signal?.aborted) throw error }
-        }
+  const serviceKey = 'remote.desktopFiles'
+  const methodName = 'open'
+  host.inject([serviceKey], scope => scope.effect(() => {
+    const remote = scope.get(serviceKey) as Record<string, unknown> | undefined
+    if (!remote) return () => {}
+    const descriptor = Object.getOwnPropertyDescriptor(remote, methodName)
+    const existingWrapper = descriptor?.get ?? (typeof descriptor?.value === 'function' ? descriptor.value : undefined)
+    const existingRecord = existingWrapper ? nativeOpenRecords.get(existingWrapper) : undefined
+    const mount: NativeOpenMount = { active: true, host, openResolved }
+
+    const createDisposer = (record: SharedNativeOpenRecord) => () => {
+      mount.active = false
+      record.mounts.delete(mount)
+      if (record.mounts.size > 0) return
+      const currentDescriptor = Object.getOwnPropertyDescriptor(remote, methodName)
+      const currentWrapper = currentDescriptor?.get ?? (typeof currentDescriptor?.value === 'function' ? currentDescriptor.value : undefined)
+      if (currentWrapper !== record.wrapper) return
+      if (record.originalDescriptor) Object.defineProperty(remote, methodName, record.originalDescriptor)
+      else Reflect.deleteProperty(remote, methodName)
+    }
+
+    if (existingRecord) {
+      existingRecord.mounts.add(mount)
+      return createDisposer(existingRecord)
+    }
+
+    const original = remote[methodName]
+    if (typeof original !== 'function') return () => {}
+    const mounts = new Set<NativeOpenMount>([mount])
+    const wrap = (fallback: NativeOpenFn): NativeOpenFn => async (request: NativeOpenRequest, signal?: AbortSignal) => {
+      // Explicit desktop actions (e.g. "Show in folder" reveal or external app handoff) and callbacks retained past disposal must bypass the in-app editor.
+      const activeMount = latestActiveMount(mounts)
+      if (!activeMount || request.action !== undefined || request.application !== undefined) {
         return fallback(request, signal)
       }
-      if (descriptor?.get) {
-        const originalGetter = descriptor.get
-        const wrappedGetter = function (this: unknown): NativeOpenFn {
-          const bound = originalGetter.call(this) as NativeOpenFn
-          return wrap((request, signal) => bound(request, signal))
-        }
-        Object.defineProperty(remote, methodName, {
-          configurable: true,
-          enumerable: descriptor.enumerable ?? true,
-          get: wrappedGetter,
-          ...(descriptor.set ? { set: descriptor.set } : {}),
-        })
-        return () => {
-          active = false
-          if (Object.getOwnPropertyDescriptor(remote, methodName)?.get !== wrappedGetter) return
-          Object.defineProperty(remote, methodName, descriptor)
-        }
+      const id = mainSessionOf(activeMount.host)
+      if (id) {
+        try {
+          const handled = await activeMount.openResolved(id, request.path.replace(/#L\d+(?:-L?\d+)?$/, ''), signal)
+          if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+          if (handled) return { ok: true, value: handled }
+        } catch (error) { if (signal?.aborted) throw error }
       }
-      const intercepted = wrap((request, signal) => (original as NativeOpenFn).call(remote, request, signal))
-      Object.defineProperty(remote, methodName, { configurable: true, enumerable: true, writable: true, value: intercepted })
-      return () => {
-        active = false
-        if (Object.getOwnPropertyDescriptor(remote, methodName)?.value !== intercepted) return
-        if (descriptor) Object.defineProperty(remote, methodName, descriptor)
-        else Reflect.deleteProperty(remote, methodName)
+      return fallback(request, signal)
+    }
+    if (descriptor?.get) {
+      const originalGetter = descriptor.get
+      const wrappedGetter = function (this: unknown): NativeOpenFn {
+        const bound = originalGetter.call(this) as NativeOpenFn
+        return wrap((request, signal) => bound(request, signal))
       }
-    }, `webnovel: native document links (${serviceKey})`))
-  }
-  interceptNativeOpen('remote.desktopFiles', 'open')
-  interceptNativeOpen('remote.session', 'openWorkspacePath')
+      const record: SharedNativeOpenRecord = { originalDescriptor: descriptor, wrapper: wrappedGetter, mounts }
+      nativeOpenRecords.set(wrappedGetter, record)
+      Object.defineProperty(remote, methodName, {
+        configurable: true,
+        enumerable: descriptor.enumerable ?? true,
+        get: wrappedGetter,
+        ...(descriptor.set ? { set: descriptor.set } : {}),
+      })
+      return createDisposer(record)
+    }
+    const intercepted = wrap((request, signal) => (original as NativeOpenFn).call(remote, request, signal))
+    const record: SharedNativeOpenRecord = { originalDescriptor: descriptor, wrapper: intercepted, mounts }
+    nativeOpenRecords.set(intercepted, record)
+    Object.defineProperty(remote, methodName, { configurable: true, enumerable: true, writable: true, value: intercepted })
+    return createDisposer(record)
+  }, `webnovel: native document links (${serviceKey})`))
 }

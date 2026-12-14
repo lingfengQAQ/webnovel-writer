@@ -66,7 +66,7 @@ export async function checkReliability({ root, book, main, ctx, service, execute
         const new_string = unit(i).replaceAll('核对', '复核').replaceAll('中文第', '中文修订第')
         const editArgs = { file_path, old_string, new_string }
         const edited = await withTurn(main, () => execute(main, 'edit', editArgs))
-        assert.equal(edited.isError, false, JSON.stringify(edited))
+        assert.equal(edited.isError, false, JSON.stringify({ step: i, file_path, error: edited.error, content: edited.content }))
         expected = expected.replace(old_string, new_string)
         assert.equal(read(candidate), expected)
         editSizes.push(Buffer.byteLength(JSON.stringify(editArgs)))
@@ -77,7 +77,7 @@ export async function checkReliability({ root, book, main, ctx, service, execute
       assert.equal(read(candidate), beforeFailure)
       assert.equal((await execute(main, 'read', { file_path })).isError, false)
       const correction = await withTurn(main, () => execute(main, 'edit', { file_path, old_string: unit(6), new_string: unit(6).replaceAll('中文第', '中文重读第') }))
-      assert.equal(correction.isError, false)
+      assert.equal(correction.isError, false, JSON.stringify({ file_path, error: correction.error, content: correction.content }))
       expected = expected.replace(unit(6), unit(6).replaceAll('中文第', '中文重读第'))
       assert.equal(read(candidate), expected)
       const confirmArgs = { ...args, summary: '可靠性候选确认' }

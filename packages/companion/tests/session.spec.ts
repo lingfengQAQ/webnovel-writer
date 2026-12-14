@@ -9,33 +9,30 @@ function source<T>(initial: T) {
   return { getSnapshot: () => value, subscribe: (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb) } },
     set(next: T) { value = next; for (const cb of [...listeners]) cb() }, listeners }
 }
-function fixture(alpha = false) {
+function fixture() {
   const store = new CompanionStore()
   const state = source({running:false, removed:false, openState:'open', lastAgentError:null})
   type Entry = {type:'event'|'transient';event:{type:string;data:Record<string,unknown>}}
   const events = source({entries: [] as Entry[], revision:0, change:{kind:'replace',entries:[] as Entry[]}})
   const binding = {sessionId:'a',session:state,eventSource:events}
   const list = source({byId:{a:{id:'a',retainedBy:{mainView:1}}}})
-  const status = source(new Map<string, {running:boolean;pendingInteraction?:object}>([['a',{running:false}]]))
   const pending = source(new Map<string, object>())
   const generation = source<object|undefined>({id:1})
-  const uiSession = alpha
-    ? { pendingInteractions: pending, get sessionStatus(): never { throw new Error('split service was not injected') } }
-    : { sessionStatus: status }
+  const uiSession = { pendingInteractions: pending }
   const host = {sessions:{list,binding:()=>binding},uiSession,connection:{generation}} as unknown as SessionHost
   const stop = watchSession(host,store)
   const append = (type:string,data:Record<string,unknown>,kind='append') => {
     const entry:Entry={type:type==='assistant/live-chunk'?'transient':'event',event:{type,data}}
     events.set({entries:[...events.getSnapshot().entries,entry],revision:events.getSnapshot().revision+1,change:{kind,entries:[entry]}})
   }
-  const running=(value:boolean)=> {state.set({...state.getSnapshot(),running:value});status.set(new Map([['a',{running:value}]]))}
-  const dispose=()=>{stop();store.dispose();expect(list.listeners.size+state.listeners.size+events.listeners.size+status.listeners.size+pending.listeners.size+generation.listeners.size).toBe(0)}
-  return {store,state,events,list,status,pending,generation,append,running,dispose}
+  const running=(value:boolean)=> {state.set({...state.getSnapshot(),running:value})}
+  const dispose=()=>{stop();store.dispose();expect(list.listeners.size+state.listeners.size+events.listeners.size+pending.listeners.size+generation.listeners.size).toBe(0)}
+  return {store,state,events,list,pending,generation,append,running,dispose}
 }
 afterEach(()=>vi.useRealTimers())
 describe('native session adapter',()=>{
-  it('follows alpha pending interactions and the bound session without the split status service',()=>{
-    const session = fixture(true)
+  it('follows pending interactions and the bound session without the split status service',()=>{
+    const session = fixture()
     try {
       session.running(true)
       expect(session.store.getSnapshot().action).toBe('thinking')
@@ -55,8 +52,8 @@ describe('native session adapter',()=>{
     f.running(true);f.append('turn/start',{turn:1});expect(f.store.getSnapshot().action).toBe('thinking')
     f.append('assistant/live-chunk',{turn:1,chunk:{type:'text-delta',text:'正文'}})
     vi.advanceTimersByTime(35000);expect(f.store.getSnapshot().action).toBe('writing')
-    f.status.set(new Map([['a',{running:true,pendingInteraction:{kind:'approval'}}]]));expect(f.store.getSnapshot().action).toBe('waiting')
-    f.status.set(new Map([['a',{running:true}]]));expect(f.store.getSnapshot().action).toBe('writing')
+    f.pending.set(new Map([['a',{kind:'approval'}]]));expect(f.store.getSnapshot().action).toBe('waiting')
+    f.pending.set(new Map());expect(f.store.getSnapshot().action).toBe('writing')
     f.append('turn/end',{turn:1,reason:{kind:'completed'}});f.running(false)
     expect(f.store.getSnapshot().action).toBe('complete');vi.advanceTimersByTime(5100);expect(f.store.getSnapshot().action).toBe('idle');f.dispose()
   })

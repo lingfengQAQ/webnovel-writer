@@ -8,7 +8,7 @@ const SOURCE = 'plugin:webnovel-draft-length'
 const feedback = result => (result.additionalContexts ?? []).filter(message => message.source.kind === SOURCE)
 const data = message => JSON.parse(message.content[0].text.split('\n')[1])
 
-export async function checkDraftLength({ root, book, workspace, ctx, service, check, report, host, registryRoots = Boolean(host?.registryRoots), execute, toggle, settingsProfile }) {
+export async function checkDraftLength({ root, book, workspace, ctx, service, check, report, host, execute, toggle, settingsProfile }) {
   const core = await import(pathToFileURL(path.join(root, 'native-write-core.mjs')).href)
   const { LlmAdapter, createUserMessage } = await import(host === undefined ? '@deepseek-ai/dsh-llm' : pathToFileURL(host.entry('@deepseek-ai/dsh-llm')).href)
   core.seedMinDesign(book)
@@ -165,32 +165,15 @@ export async function checkDraftLength({ root, book, workspace, ctx, service, ch
     }
   })
   await check('PTC 原生派发只向下一请求附加一次回执', async () => {
-    // Only the program execution substrate is a fixture. The tools/PTC bridge,
-    // nested policies, deferred contexts and AgentLoop are the real host.
-    if (!registryRoots) ctx.provide('ptcRuntime', {
-      language: 'typescript', isolation: 'in-process-fixture', executionInstructions: '',
-      resolve: request => ({ ...request, cwd: request.cwd ?? workspace, timeoutMs: null }),
-      async run(spec) {
-        const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-        try {
-          const value = await new AsyncFunction(...spec.bindings.map(b => b.global), spec.program)(...spec.bindings.map(b => b.functions))
-          return { logs: [], ...(value === undefined ? {} : { value }) }
-        } catch (error) { return { logs: [], error: { kind: 'exception', message: String(error) } } }
-      },
-    })
-    const rootPackage = registryRoots ? '@deepseek-ai/dsh-tool-registry-ptc' : '@deepseek-ai/dsh-tool-executor-ptc'
-    const ptcHost = await import(host ? pathToFileURL(host.entry(rootPackage)).href : rootPackage)
+    const ptcHost = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-ptc')).href : '@deepseek-ai/dsh-tool-registry-ptc')
     const mode = child.agent.ctx.inject(['tools', 'systemPrompt', 'ptcRuntime'], scope => {
-      if (registryRoots) new ptcHost.PtcToolRegistry(scope, { name: 'run_code' }).mountRoot()
-      else scope.tools.setExecutor(new ptcHost.PtcExecutor(scope))
+      new ptcHost.PtcToolRegistry(scope, { name: 'run_code' }).mountRoot()
     })
     try {
-      if (registryRoots) await mode.await()
+      await mode.await()
       const countBefore = receipts(seen.at(-1)).length
       const args = { file_path: path.join(directory, '稿5.md'), content: '甲乙𠮷' }
-      const code = registryRoots
-        ? `inspect(await tools.write(${JSON.stringify(args)}))`
-        : `await tools.write(${JSON.stringify(args)}); return "saved"`
+      const code = `inspect(await tools.write(${JSON.stringify(args)}))`
       steps = [() => call('run_code', { code, description: '保存草稿' }),
         options => { assert.equal(receipts(options).length, countBefore + 1); return done }]
       await complete(ctx, child.agent, '通过 PTC 保存一次。')

@@ -66,7 +66,7 @@ describe('host adversarial repro', () => {
     const relative = path.posix.join(paths.草稿目录(1, '开篇'), '稿1.md')
     const original = put(root, relative, serializeDocument({ 身份: { 卷: 1, 章: 1, 章名: '开篇' }, 版本: 1, 角色: '待审稿', 选定: true }, '原稿正文'))
     const agent = { id: 'audit', session: { header: { cwd: ws } }, followup: () => {} }
-    const runtime: StudyWebRuntime = { agents: { get: id => id === 'audit' ? agent : undefined, roots: () => [agent] } }
+    const runtime: StudyWebRuntime = { agents: { get: id => id === 'audit' ? agent : undefined } }
     const handler = createStudyHandler(runtime)
     const origin = 'http://127.0.0.1'
     const ref = { space: 'book:b-audit', path: relative.replace(/\.md$/, '.MD') }

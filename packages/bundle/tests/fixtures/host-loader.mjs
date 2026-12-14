@@ -29,15 +29,7 @@ const toolCatalog = { business: NOVEL_TOOL_NAMES, conditional: NOVEL_CONDITIONAL
 const workspace = path.join(root, 'workspace')
 const require = createRequire(import.meta.url)
 const host = process.env.WEBNOVEL_DSH_SOURCE === undefined ? undefined : loadSourceHost(process.env.WEBNOVEL_DSH_SOURCE)
-const hasPackage = name => {
-  if (host) return host.has(name)
-  try { require.resolve(name); return true } catch { return false }
-}
-const registryRoots = hasPackage('@deepseek-ai/dsh-tool-registry-native')
-const sessionStore = hasPackage('@deepseek-ai/dsh-session-store')
-const sessionDataPersisted = hasPackage('@deepseek-ai/dsh-session-data-persisted')
 const appBoot = await import(host === undefined ? '@deepseek-ai/dsh-app-boot' : pathToFileURL(host.entry('@deepseek-ai/dsh-app-boot')).href)
-const sessionLib = await import(host === undefined ? '@deepseek-ai/dsh-session' : pathToFileURL(host.entry('@deepseek-ai/dsh-session')).href)
 const expectedVersion = host?.version ?? baseline.registry.version
 const startedAt = performance.now()
 const report = { node: process.version, checks: {}, versions: {}, timings: [], baseline: { version: expectedVersion, sourceCommit: host?.commit ?? null, kind: host === undefined ? 'npm' : 'source' } }
@@ -78,25 +70,26 @@ const profile = [
     } },
   ] : []),
   { id: 'llm', name: '@deepseek-ai/dsh-llm' },
-  { id: 'session', name: sessionStore ? '@deepseek-ai/dsh-session-store' : '@deepseek-ai/dsh-session' },
-  ...(sessionDataPersisted ? [{ id: 'session-data-persisted', name: '@deepseek-ai/dsh-session-data-persisted' }] : []),
+  { id: 'session', name: '@deepseek-ai/dsh-session-store' },
+  { id: 'session-data-persisted', name: '@deepseek-ai/dsh-session-data-persisted' },
   { id: 'agent', name: '@deepseek-ai/dsh-agent' },
   { id: 'system-prompt', name: '@deepseek-ai/dsh-system-prompt' },
   { id: 'tools', name: '@deepseek-ai/dsh-tools' },
-  { id: 'native-tools', name: registryRoots ? '@deepseek-ai/dsh-tool-registry-native' : '@deepseek-ai/dsh-tool-executor-native' },
+  { id: 'native-tools', name: '@deepseek-ai/dsh-tool-registry-native' },
   { id: 'skills', name: '@deepseek-ai/dsh-skill' },
   { id: 'session-projection', name: '@deepseek-ai/dsh-session-projection' },
   { id: 'agent-loop', name: '@deepseek-ai/dsh-agent-loop' },
   { id: 'approval', name: '@deepseek-ai/dsh-user-approval', config: { policy: 'ask' } },
   { id: 'user-questions', name: '@deepseek-ai/dsh-user-questions' },
   { id: 'fs', name: '@deepseek-ai/dsh-fs-local', config: { cwd: workspace } },
-  ...(registryRoots && ['worker-policy', 'draft-length', 'ptc-native-write'].includes(process.argv[4]) ? [
+  ...(['worker-policy', 'draft-length', 'ptc-native-write'].includes(process.argv[4]) ? [
     { id: 'subprocess', name: '@deepseek-ai/dsh-subprocess-local' },
     { id: 'sandbox', name: '@deepseek-ai/dsh-sandbox-local' },
     { id: 'sandbox-policy', name: '@deepseek-ai/dsh-sandbox-policy', config: { mode: 'read-only', workspaceRoot: workspace } },
     { id: 'ptc-runtime', name: '@deepseek-ai/dsh-ptc-runtime-node' },
   ] : []),
   { id: 'working-directory', name: '@deepseek-ai/dsh-working-directory', config: { defaultDirectory: workspace } },
+  { id: 'working-directory-context', name: '@deepseek-ai/dsh-working-directory-context' },
   { id: 'fs-observation-policy', name: '@deepseek-ai/dsh-fs-observation-policy' },
   { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
   { id: 'storage', name: '@deepseek-ai/dsh-storage' },
@@ -139,7 +132,7 @@ git('commit', '--quiet', '-m', 'ch: fixture')
 
 const ctx = await settingsProfile.start('webnovel-loader-test')
 const service = name => ctx.get(name)
-const schemas = agent => (registryRoots ? service('tools').getAll(agent) : service('tools').schemas(agent)).map(tool => tool.name).filter(name => name.startsWith('novel_')).sort()
+const schemas = agent => service('tools').getAll(agent).map(tool => tool.name).filter(name => name.startsWith('novel_')).sort()
 let sequence = 0
 const execute = async (agent, name, args, signal = new AbortController().signal) => {
   const batch = await service('tools').execute({ agent, signal,
@@ -176,13 +169,13 @@ try {
   if (process.argv[4] === 'save-loop') {
     await checkSaveLoop({ root, book, workspace, ctx, service, git, check, report, host })
   } else if (process.argv[4] === 'draft-length') {
-    await checkDraftLength({ root, book, workspace, ctx, service, check, report, host, registryRoots, execute, toggle, settingsProfile })
+    await checkDraftLength({ root, book, workspace, ctx, service, check, report, host, execute, toggle, settingsProfile })
   } else if (process.argv[4] === 'worker-policy') {
-    await checkWorkerPolicy({ root, book, workspace, ctx, service, check, report, host, registryRoots, execute, toggle, settingsProfile, toolCatalog })
+    await checkWorkerPolicy({ root, book, workspace, ctx, service, check, report, host, execute, toggle, settingsProfile, toolCatalog })
   } else if (process.argv[4] === 'book-upgrade') {
     await checkMaintenanceUpgrade({ workspace, ctx, service, execute, withTurn, check, report })
   } else if (process.argv[4] === 'ptc-native-write') {
-    await checkPtcNativeWrites({ root, book, workspace, ctx, service, git, check, report, host, registryRoots, toggle })
+    await checkPtcNativeWrites({ root, book, workspace, ctx, service, git, check, report, host, toggle })
   } else {
   await check('真实 Loader 与基线版本', async () => {
     for (const row of profile.filter(row => row.name.startsWith('@deepseek-ai/dsh-'))) {
@@ -254,22 +247,19 @@ try {
       const denied = await execute(main, 'write', { file_path: relative, content: '不能按旧目录判断后覆盖定稿' })
       assert.equal(denied.isError, true)
       assert.equal(fs.readFileSync(chapter, 'utf8'), before)
-      const movesWorkspace = Boolean(sessionLib.KNOWN_SESSION_EVENT_TYPES?.has('workspace-root/change'))
-      assert.equal((await execute(main, 'novel_select_book', { bookId: 'loader-book' })).value.ok, !movesWorkspace)
-      if (movesWorkspace) {
-        const linkedShelf = path.join(root, 'linked-shelf')
-        const linkedBook = path.join(linkedShelf, '测试书')
-        fs.mkdirSync(linkedShelf)
-        git('worktree', 'add', '--detach', linkedBook, 'HEAD')
-        try {
-          await directories.set(main, linkedShelf)
-          const { bookRootOfBookIdFor } = await import(bundleUrl)
-          assert.equal(fs.realpathSync(bookRootOfBookIdFor('loader-book', main)), fs.realpathSync(linkedBook))
-          assert.equal((await execute(main, 'novel_select_book', { bookId: 'loader-book' })).value.ok, true)
-          await directories.set(main, original)
-          assert.equal(fs.realpathSync(bookRootOfBookIdFor('loader-book', main)), fs.realpathSync(book))
-        } finally { git('worktree', 'remove', linkedBook) }
-      }
+      assert.equal((await execute(main, 'novel_select_book', { bookId: 'loader-book' })).value.ok, false)
+      const linkedShelf = path.join(root, 'linked-shelf')
+      const linkedBook = path.join(linkedShelf, '测试书')
+      fs.mkdirSync(linkedShelf)
+      git('worktree', 'add', '--detach', linkedBook, 'HEAD')
+      try {
+        await directories.set(main, linkedShelf)
+        const { bookRootOfBookIdFor } = await import(bundleUrl)
+        assert.equal(fs.realpathSync(bookRootOfBookIdFor('loader-book', main)), fs.realpathSync(linkedBook))
+        assert.equal((await execute(main, 'novel_select_book', { bookId: 'loader-book' })).value.ok, true)
+        await directories.set(main, original)
+        assert.equal(fs.realpathSync(bookRootOfBookIdFor('loader-book', main)), fs.realpathSync(book))
+      } finally { git('worktree', 'remove', linkedBook) }
       await directories.set(main, ephemeral)
       const saved = await execute(main, 'write', { file_path: 'relative.txt', content: 'current directory' })
       assert.equal(saved.isError, false, JSON.stringify(saved))
@@ -370,11 +360,10 @@ try {
     const restoredRoot = await createPresetAgent(service('agents'), { sessionId: 'loader-lineage-root', meta: { cwd: workspace, origin: 'subagent', parentSession: main.id } })
     const ordinaryFork = await createPresetAgent(service('agents'), { sessionId: 'loader-ordinary-fork', meta: { cwd: workspace, parentSession: main.id } })
     try {
-      const legacyOwner = typeof service('agents').roots === 'function'
       assert.ok(!mainAgents(service('agents')).includes(unmarked.agent))
-      assert.equal(mainAgents(service('agents')).includes(restoredRoot.agent), legacyOwner)
+      assert.equal(mainAgents(service('agents')).includes(restoredRoot.agent), false)
       assert.deepEqual(schemas(unmarked.agent), [])
-      assert.equal(schemas(restoredRoot.agent).length, legacyOwner ? toolCatalog.business.length : 0)
+      assert.equal(schemas(restoredRoot.agent).length, 0)
       assert.equal(schemas(ordinaryFork.agent).length, toolCatalog.business.length)
       assert.equal(service('approval').overrideOf(unmarked.agent.session), undefined)
       assert.equal((await presentation(unmarked.agent)).worker.length, 0)
@@ -564,7 +553,7 @@ try {
   await checkReliability({ root, book, main, ctx, service, execute, git, check, report, withTurn })
   await checkMemoryCatalog({ host, ctx, workspace, book, service, execute, check, report, withTurn })
   await checkMaterialSupplements({ root, workspace, main, execute, check, report, withTurn })
-  await checkReferences({ workspace, main, service, execute, check, host, registryRoots })
+  await checkReferences({ workspace, main, service, execute, check, host })
   await checkMinimalExport({ root, workspace, check, report })
   // The next profile-wide switch also applies to earlier retcon/export
   // fixtures. Pause those existing books before checkSearch creates its two

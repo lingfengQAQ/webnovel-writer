@@ -90,7 +90,7 @@ describe('原生工作区子插槽转发（#178）', () => {
       return React.createElement('span', null, f.core.entriesOfSlot(key).map(item => item.options.id).join(','))
     })
     let rendered!: ReturnType<typeof create>
-    act(() => { rendered = create(React.createElement(entry.component, { wide: true, expandSidebar: vi.fn(), renderSlot, useSessions: vi.fn() })) })
+    act(() => { rendered = create(React.createElement(entry.component, { wide: true, expandSidebar: vi.fn(), renderSlot, useSessions: vi.fn(), useSectionScroller: () => ({ bindScrollerRef: vi.fn() }) })) })
     expect(renderSlot.mock.calls.map(call => call[0])).toEqual([flow, menu, actions, leading, hover].map(mirrored))
     expect(renderSlot).toHaveBeenCalledWith(mirrored(menu), f.owner, { hookContext: f.hookContext })
     expect(rendered.root.findAllByType('span')[1]!.children).toEqual(['pin,rename'])
@@ -132,29 +132,22 @@ describe('原生工作区子插槽转发（#178）', () => {
   })
 })
 
-describe('原生文档打开双基线兼容（desktopFiles.open 与 session.openWorkspacePath）', () => {
-  it('优先调用 alpha.4 desktopFiles.open，缺失时回退 rc.5 session.openWorkspacePath', async () => {
+describe('原生文档打开与拦截（desktopFiles.open）', () => {
+  it('使用 remote.desktopFiles.open 打开原生文档，缺席时返回 undefined', async () => {
     const desktopOpen = vi.fn(async () => ({ ok: true, value: { opened: true } }))
-    const sessionOpen = vi.fn(async () => ({ ok: true, value: { opened: true } }))
-    const bothHost = {
-      get: (name: string) => name === 'remote.desktopFiles' ? { open: desktopOpen } : name === 'remote.session' ? { openWorkspacePath: sessionOpen } : undefined,
+    const host = {
+      get: (name: string) => name === 'remote.desktopFiles' ? { open: desktopOpen } : undefined,
     }
-    await openNativeDocumentPath(bothHost, '/book/契约.md')?.()
+    await openNativeDocumentPath(host, '/book/契约.md')?.()
     expect(desktopOpen).toHaveBeenCalledWith({ path: '/book/契约.md' })
-    expect(sessionOpen).not.toHaveBeenCalled()
 
-    const legacyHost = {
-      get: (name: string) => name === 'remote.session' ? { openWorkspacePath: sessionOpen } : undefined,
-    }
-    await openNativeDocumentPath(legacyHost, '/book/大纲.md')?.()
-    expect(sessionOpen).toHaveBeenCalledWith({ path: '/book/大纲.md' })
+    const missingHost = { get: () => undefined }
+    expect(openNativeDocumentPath(missingHost, '/book/大纲.md')).toBeUndefined()
   })
 
   it('拦截普通书仓文档打开并透传 reveal 与指定外部应用动作，卸载后还原原方法', async () => {
     const originalDesktopOpen = vi.fn(async () => ({ ok: true, value: { opened: true, native: 'desktop' } }))
-    const originalSessionOpen = vi.fn(async () => ({ ok: true, value: { opened: true, native: 'session' } }))
     const desktopFiles = { open: originalDesktopOpen }
-    const session = { openWorkspacePath: originalSessionOpen }
     const disposers: Array<() => void> = []
     const host = {
       sessions: {
@@ -164,10 +157,9 @@ describe('原生文档打开双基线兼容（desktopFiles.open 与 session.open
           subscribe: () => () => {},
         },
       },
-      inject(names: readonly string[], callback: (scope: ClientHost) => unknown) {
-        const key = names[0]!
+      inject(_names: readonly string[], callback: (scope: ClientHost) => unknown) {
         const scope = {
-          get: (name: string) => name === 'remote.desktopFiles' ? desktopFiles : name === 'remote.session' ? session : undefined,
+          get: (name: string) => name === 'remote.desktopFiles' ? desktopFiles : undefined,
           effect: (fn: () => (() => void)) => { disposers.push(fn()) },
         } as unknown as ClientHost
         callback(scope)
@@ -188,15 +180,12 @@ describe('原生文档打开双基线兼容（desktopFiles.open 与 session.open
     await expect(desktopFiles.open({ path: '/book/契约.md', application: { id: 'notepad' } } as never)).resolves.toEqual({ ok: true, value: { opened: true, native: 'desktop' } })
     expect(originalDesktopOpen).toHaveBeenCalledTimes(2)
 
-    // Non-book paths fall back to the native opener on both alpha.4 and legacy rc.5.
+    // Non-book paths fall back to the native opener.
     await expect(desktopFiles.open({ path: '/other/readme.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'desktop' } })
-    await expect(session.openWorkspacePath({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true } })
-    await expect(session.openWorkspacePath({ path: '/other/readme.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'session' } })
-    expect(originalSessionOpen).toHaveBeenCalledTimes(1)
+    expect(originalDesktopOpen).toHaveBeenCalledTimes(3)
 
     for (const dispose of disposers) dispose()
     expect(desktopFiles.open).toBe(originalDesktopOpen)
-    expect(session.openWorkspacePath).toBe(originalSessionOpen)
   })
 
   it('真实 Cordis 4.2 Service 代理保留单独保存回调的调用方作用域，卸载后恢复原始 getter 且重载不叠加包装', async () => {
@@ -226,7 +215,6 @@ describe('原生文档打开双基线兼容（desktopFiles.open 与 session.open
 
     const ctx = new Context()
     await ctx.plugin(FakeRemoteNamespace, { name: 'remote.desktopFiles', method: 'open' }).await()
-    await ctx.plugin(FakeRemoteNamespace, { name: 'remote.session', method: 'openWorkspacePath' }).await()
     const sessions = {
       scope: () => undefined,
       list: {
@@ -254,16 +242,11 @@ describe('原生文档打开双基线兼容（desktopFiles.open 与 session.open
 
     try {
       const desktopTarget = ctx.get('remote.desktopFiles' as never) as Record<string, (...args: unknown[]) => Promise<unknown>>
-      const sessionTarget = ctx.get('remote.session' as never) as Record<string, (...args: unknown[]) => Promise<unknown>>
       const initialDesktopDescriptor = Object.getOwnPropertyDescriptor(desktopTarget, 'open')
-      const initialSessionDescriptor = Object.getOwnPropertyDescriptor(sessionTarget, 'openWorkspacePath')
       expect(typeof initialDesktopDescriptor?.get).toBe('function')
-      expect(typeof initialSessionDescriptor?.get).toBe('function')
 
       const callerA = ctx.extend({ [callerTag]: 'caller-a' } as Record<symbol, unknown>)
-      const callerB = ctx.extend({ [callerTag]: 'caller-b' } as Record<symbol, unknown>)
       const callerDesktopA = callerA.get('remote.desktopFiles' as never) as Record<string, (...args: unknown[]) => Promise<unknown>>
-      const callerSessionB = callerB.get('remote.session' as never) as Record<string, (...args: unknown[]) => Promise<unknown>>
 
       // Baseline before interceptor: detached callback preserves caller scope in both strict and classic (globalThis) invocations.
       const beforeDetached = callerDesktopA.open!
@@ -280,7 +263,6 @@ describe('原生文档打开双基线兼容（desktopFiles.open 与 session.open
       // Detached callbacks keep the exact caller scope across explicit action, application, and non-book fallback
       // both when invoked with undefined receiver (strict mode) and with globalThis receiver (classic script mode).
       const detachedDesktop = callerDesktopA.open!
-      const detachedSession = callerSessionB.openWorkspacePath!
       await expect(detachedDesktop.call(globalThis, { path: '/book/契约.md', action: 'reveal' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
       expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
 
@@ -289,18 +271,11 @@ describe('原生文档打开双基线兼容（desktopFiles.open 与 session.open
 
       await expect(detachedDesktop.call(globalThis, { path: '/other/readme.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
       expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
-
-      await expect(detachedSession({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true } })
-      expect(openResolved).toHaveBeenCalledTimes(3)
-
-      await expect(detachedSession.call(globalThis, { path: '/other/readme.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.session' } })
-      expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.session', callerTag: 'caller-b' })
-      expect(openResolved).toHaveBeenCalledTimes(4)
+      expect(openResolved).toHaveBeenCalledTimes(2)
 
       // Disposing the plugin must restore the exact original getter descriptors AND make previously cached callbacks fall back cleanly without touching inactive services.
       await first.dispose()
       expect(Object.getOwnPropertyDescriptor(desktopTarget, 'open')?.get).toBe(initialDesktopDescriptor?.get)
-      expect(Object.getOwnPropertyDescriptor(sessionTarget, 'openWorkspacePath')?.get).toBe(initialSessionDescriptor?.get)
 
       // Invoke the EXACT callbacks cached BEFORE disposal across book, non-book, and explicit reveal actions.
       await expect(detachedDesktop.call(globalThis, { path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
@@ -309,33 +284,46 @@ describe('原生文档打开双基线兼容（desktopFiles.open 与 session.open
       expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
       await expect(detachedDesktop.call(globalThis, { path: '/book/契约.md', action: 'reveal' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
       expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
-      await expect(detachedSession.call(globalThis, { path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.session' } })
-      expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.session', callerTag: 'caller-b' })
-      await expect(detachedSession({ path: '/other/readme.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.session' } })
-      expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.session', callerTag: 'caller-b' })
-      expect(openResolved).toHaveBeenCalledTimes(4)
+      expect(openResolved).toHaveBeenCalledTimes(2)
 
       const afterDesktop = callerDesktopA.open!
-      const afterSession = callerSessionB.openWorkspacePath!
       await expect(afterDesktop.call(globalThis, { path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
       expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
-      await expect(afterSession({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.session' } })
-      expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.session', callerTag: 'caller-b' })
-      expect(openResolved).toHaveBeenCalledTimes(4)
+      expect(openResolved).toHaveBeenCalledTimes(2)
 
       // Reloading and disposing again does not stack interceptors, and stale callbacks from mount #1 remain permanently inactive.
       const second = mountInterceptor()
       await second.await()
       const reloadedDesktop = callerDesktopA.open!
       await expect(reloadedDesktop({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true } })
-      expect(openResolved).toHaveBeenCalledTimes(5)
+      expect(openResolved).toHaveBeenCalledTimes(3)
       await expect(detachedDesktop({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
-      expect(openResolved).toHaveBeenCalledTimes(5)
+      expect(openResolved).toHaveBeenCalledTimes(3)
       await second.dispose()
       expect(Object.getOwnPropertyDescriptor(desktopTarget, 'open')?.get).toBe(initialDesktopDescriptor?.get)
       await expect(reloadedDesktop.call(globalThis, { path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
       await expect(callerDesktopA.open({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
-      expect(openResolved).toHaveBeenCalledTimes(5)
+      expect(openResolved).toHaveBeenCalledTimes(3)
+      expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
+
+      // Overlapping mounts on the same Cordis 4.2 Service proxy must not double-invoke or leak wrappers when disposed out of order (first then second).
+      const overlapA = mountInterceptor()
+      await overlapA.await()
+      const overlapB = mountInterceptor()
+      await overlapB.await()
+      const callsBeforeOverlap = openResolved.mock.calls.length
+      await expect(callerDesktopA.open({ path: '/other/overlap.txt' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
+      expect(openResolved.mock.calls.length - callsBeforeOverlap).toBe(1)
+      expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
+      // Disposing the older mount first keeps the newer mount active without double wrapping.
+      await overlapA.dispose()
+      await expect(callerDesktopA.open({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true } })
+      expect(openResolved.mock.calls.length - callsBeforeOverlap).toBe(2)
+      // Disposing the remaining mount restores the exact original descriptor.
+      await overlapB.dispose()
+      expect(Object.getOwnPropertyDescriptor(desktopTarget, 'open')?.get).toBe(initialDesktopDescriptor?.get)
+      await expect(callerDesktopA.open({ path: '/book/契约.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'remote.desktopFiles' } })
+      expect(openResolved.mock.calls.length - callsBeforeOverlap).toBe(2)
       expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote.desktopFiles', callerTag: 'caller-a' })
     } finally {
       await ctx.fiber.dispose()

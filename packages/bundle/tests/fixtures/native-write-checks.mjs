@@ -83,9 +83,9 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         if (name === 'novel_confirm_worldbook_entry') assert.equal(text('世界书/模块声明.md'), '# 模块声明\n\n作者保留说明。\n')
         await read(relative)
         const written = await call(name, args)
-        assert.equal(written.ok, true, `${name}: ${JSON.stringify(written)}`)
-        assert.equal(writes.length, count + 2, name)
-        assert.equal(writes.at(-1).result.isError, false, name)
+        assert.equal(written.ok, true, `${name} (${relative}): ${JSON.stringify(written)}`)
+        assert.equal(writes.length, count + 2, `${name} (${relative})`)
+        assert.equal(writes.at(-1).result.isError, false, `${name} (${relative}, callId=${writes.at(-1).exec.callId}): ${JSON.stringify(writes.at(-1).result)}`)
         assert.equal(writes.at(-1).exec.agent, main)
         assert.notEqual(head(), beforeHead)
         assert.match(git('log', '-1', '--format=%s'), /^design:/)
@@ -110,7 +110,7 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         assert.equal(replay.ok, true, JSON.stringify(replay))
         assert.equal(replay.commitState, 'unchanged')
         assert.equal(writes.length, count + 1, relative)
-        assert.equal(writes.at(-1).result.isError, false, relative)
+        assert.equal(writes.at(-1).result.isError, false, `${relative} (callId=${writes.at(-1).exec.callId}): ${JSON.stringify(writes.at(-1).result)}`)
         assert.equal(text(relative), saved)
         assert.equal(head(), beforeHead)
       }
@@ -130,7 +130,7 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
       assert.equal(worldbookReplay.ok, true, JSON.stringify(worldbookReplay))
       assert.equal(worldbookReplay.commitState, 'unchanged')
       assert.equal(writes.length, worldbookWrites + 1)
-      assert.equal(writes.at(-1).result.isError, false)
+      assert.equal(writes.at(-1).result.isError, false, `${worldbookPath} (callId=${writes.at(-1).exec.callId}): ${JSON.stringify(writes.at(-1).result)}`)
       assert.equal(text(worldbookPath), withAlias)
       assert.equal(head(), worldbookHead)
       report.nativeWriteGuards = {
@@ -164,7 +164,8 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
       assert.equal(text(contractPath), authorText)
       assert.equal(head(), authorHead)
       await read(contractPath)
-      assert.equal((await call('novel_update_contract', args)).ok, true)
+      const rewritten = await call('novel_update_contract', args)
+      assert.equal(rewritten.ok, true, `${contractPath}: ${JSON.stringify(rewritten)}`)
       assert.match(text(contractPath), /作者刚保存的新文风约定/)
 
       const beforeRace = head()
@@ -206,7 +207,8 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         assert.equal(text(relative), externalText)
         assert.equal(head(), beforeHead)
         await read(relative)
-        assert.equal((await call(name, volumeArgs)).ok, true)
+        const reapplied = await call(name, volumeArgs)
+        assert.equal(reapplied.ok, true, `${name} (${relative}): ${JSON.stringify(reapplied)}`)
         assert.equal(text(relative), externalText)
         assert.equal(core.parseDocument(text(relative)).data.fields.版本, previous.fields.版本)
         if (relative === worldbookPath) assert.equal(factTail(text(relative)), factTail(priorText))
@@ -260,12 +262,17 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         },
         execute: async (_args, exec) => {
           const { nativeToolRuntime } = await import(pathToFileURL(path.join(root, 'lib/webnovel.mjs')).href)
-          const result = await nativeToolRuntime(ctx).execute({
+          const structured = await nativeToolRuntime(ctx).execute({
             agent: main, name: 'write', arguments: { file_path: path.join(book, contractPath), content: '普通嵌套不得写入' },
-            callId: 'untrusted-nested-write', rootCallId: exec.rootCallId, parent: exec.token, signal: exec.signal,
+            callId: 'untrusted-nested-write', rootCallId: exec.rootCallId, parent: { token: exec.token, host: exec.host }, signal: exec.signal,
           })
-          assert.equal(result.isError, true, JSON.stringify(result))
-          return { denied: result.isError }
+          assert.equal(structured.isError, true, JSON.stringify(structured))
+          const legacyBareSymbol = await nativeToolRuntime(ctx).execute({
+            agent: main, name: 'write', arguments: { file_path: path.join(book, contractPath), content: '裸符号旧父参数不得写入' },
+            callId: 'untrusted-legacy-symbol-write', rootCallId: exec.rootCallId, parent: exec.token, signal: exec.signal,
+          })
+          assert.equal(legacyBareSymbol.isError, true, JSON.stringify(legacyBareSymbol))
+          return { denied: structured.isError && legacyBareSymbol.isError }
         },
       })
       try {
@@ -293,12 +300,12 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         fs.writeFileSync(gitLock, 'fixture lock', { flag: 'wx' })
         try {
           const failed = await call(name, args)
-          assert.equal(failed.ok, false, JSON.stringify(failed))
-          assert.equal(failed.commitState, 'failed')
-          assert.equal(failed.retryable, true)
+          assert.equal(failed.ok, false, `${name} (${relative}): ${JSON.stringify(failed)}`)
+          assert.equal(failed.commitState, 'failed', `${name} (${relative}): ${JSON.stringify(failed)}`)
+          assert.equal(failed.retryable, true, `${name} (${relative}): ${JSON.stringify(failed)}`)
           assert.match(failed.reason, /已落盘但未提交/)
-          assert.equal(writes.length, count + 1, relative)
-          assert.equal(writes.at(-1).result.isError, false, relative)
+          assert.equal(writes.length, count + 1, `${name} (${relative})`)
+          assert.equal(writes.at(-1).result.isError, false, `${name} (${relative}, callId=${writes.at(-1).exec.callId}): ${JSON.stringify(writes.at(-1).result)}`)
           assert.equal(head(), beforeHead)
         } finally { fs.unlinkSync(gitLock) }
         const saved = text(relative)
@@ -314,7 +321,7 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         assert.equal(retried.ok, true, JSON.stringify(retried))
         assert.equal(retried.commitState, 'committed')
         assert.equal(writes.length, count + 2, relative)
-        assert.equal(writes.at(-1).result.isError, false, relative)
+        assert.equal(writes.at(-1).result.isError, false, `${relative} retry (callId=${writes.at(-1).exec.callId}): ${JSON.stringify(writes.at(-1).result)}`)
         assert.equal(text(relative), saved)
         const committed = head()
         assert.notEqual(committed, beforeHead)
@@ -324,7 +331,7 @@ export async function checkNativeWrites({ root, book, main, ctx, service, execut
         assert.equal(replay.retryable, false)
         assert.match(replay.message, /无需补提交/)
         assert.equal(writes.length, count + 3, relative)
-        assert.equal(writes.at(-1).result.isError, false, relative)
+        assert.equal(writes.at(-1).result.isError, false, `${relative} replay (callId=${writes.at(-1).exec.callId}): ${JSON.stringify(writes.at(-1).result)}`)
         assert.equal(text(relative), saved)
         assert.equal(head(), committed)
       }

@@ -11,13 +11,27 @@ interface AgentContext {
 
 export interface MainAgentRegistry {
   get(id: string): unknown
-  /** rc.1 exposes runtime ownership here; rc.3 uses ordinary live instances. */
-  roots?(): readonly unknown[]
 }
 
 export function isLiveMainAgent(agent: { readonly id: string; readonly session?: { readonly header?: { readonly origin?: string } } }, registry: MainAgentRegistry): boolean {
-  if (registry.get(agent.id) !== agent) return false
-  return typeof registry.roots === 'function' ? registry.roots().includes(agent) : agent.session?.header?.origin !== 'subagent'
+  return registry.get(agent.id) === agent && agent.session?.header?.origin !== 'subagent'
+}
+
+/** Exact live identity from the agent registry; fail closed if the registry is missing, unreadable, or revoked. */
+export function isMainAgent(agent: {
+  readonly id: string
+  readonly ctx?: unknown
+  readonly session?: { readonly header?: { readonly origin?: string } }
+} | undefined): boolean {
+  if (!agent) return false
+  try {
+    const agentCtx = agent.ctx as { get?(name: string): unknown; readonly agents?: unknown } | undefined
+    const registry = (typeof agentCtx?.get === 'function' ? agentCtx.get('agents') : agentCtx?.agents) as Partial<MainAgentRegistry> | undefined
+    if (typeof registry?.get !== 'function') return false
+    return isLiveMainAgent(agent, registry as MainAgentRegistry)
+  } catch {
+    return false
+  }
 }
 
 /** Use the live preset binding; titles, cwd, and historical origin are not mode evidence. */

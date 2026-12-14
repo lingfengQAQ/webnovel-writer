@@ -44,7 +44,14 @@ interface FakeAgentCtx {
  *
  * 交回记录写进 released,由用例断言两样都交回了。
  */
-function makeAgentCtx(sink: unknown[], released: string[] = [], injected: string[] = []): FakeAgentCtx {
+function makeAgentsRegistry(items: Array<{ readonly id: string; readonly ctx: unknown }>) {
+  return {
+    list: () => items,
+    get: (id: string) => items.find(item => item.id === id),
+  }
+}
+
+function makeAgentCtx(sink: unknown[], released: string[] = [], injected: string[] = [], extraServices: Record<string, unknown> = {}): FakeAgentCtx {
   const self: FakeAgentCtx = {
     systemPrompt: {
       context: (c) => { sink.push(c); return () => { released.push('context') } },
@@ -56,7 +63,7 @@ function makeAgentCtx(sink: unknown[], released: string[] = [], injected: string
       return { dispose: async () => { released.push('fiber') } }
     },
     on: () => {},
-    get: (name) => (name === 'agentPresets' ? writingPresets : undefined),
+    get: (name) => (name === 'agentPresets' ? writingPresets : extraServices[name]),
   }
   return self
 }
@@ -117,10 +124,13 @@ describe('B6 依赖反应性(inject 持续契约,非 apply 时刻快照)', () =>
   it('workspaceRegistry 在 apply 时刻尚未就绪:仍经 inject 声明,后到即认到工作范围', () => {
     const ws = makeWorkspace()
     const sink: unknown[] = []
-    const agentCtx = makeAgentCtx(sink)
+    const services: Record<string, unknown> = {}
+    const agentCtx = makeAgentCtx(sink, [], [], services)
+    const agents = makeAgentsRegistry([{ id: 'sess-1', ctx: agentCtx }])
+    services['agents'] = agents
     // apply 时刻 workspaceRegistry 缺席(pending),只有 agents/tools 在
     const { host, injected } = makeHost({
-      ready: { agents: { list: () => [{ id: 'sess-1', ctx: agentCtx }] } },
+      ready: { agents },
     })
 
     apply(host as never)
@@ -139,8 +149,11 @@ describe('B6 依赖反应性(inject 持续契约,非 apply 时刻快照)', () =>
     // dsh 运行时对齐批：注册落点＝agent 的 scope 层。桩 agent 的 ctx 暴露
     // tools 记录器，反应式回调（tools/userQuestions 就绪）触发时经 agentCtx.get 可达。
     const recorder = { register: (t: { name: string }) => { registered.push(t.name); return () => {} } }
-    const agentCtx = { get: (n: string) => (n === 'tools' ? recorder : n === 'agentPresets' ? writingPresets : undefined) }
-    const { host, injected } = makeHost({ ready: { agents: { list: () => [{ id: 'sess-9', ctx: agentCtx }] } } })
+    const services: Record<string, unknown> = { tools: recorder, agentPresets: writingPresets }
+    const agentCtx = { get: (n: string) => services[n] }
+    const agents = makeAgentsRegistry([{ id: 'sess-9', ctx: agentCtx }])
+    services['agents'] = agents
+    const { host, injected } = makeHost({ ready: { agents } })
 
     apply(host as never)
 
@@ -162,11 +175,14 @@ describe('B3 多步装机走 effect(中途失败逆序回滚)', () => {
   it('装机各步经 ctx.effect 注册,带可读 label', () => {
     const ws = makeWorkspace()
     const sink: unknown[] = []
-    const agentCtx = makeAgentCtx(sink)
+    const services: Record<string, unknown> = {}
+    const agentCtx = makeAgentCtx(sink, [], [], services)
+    const agents = makeAgentsRegistry([{ id: 'sess-1', ctx: agentCtx }])
+    services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
         workspaceRegistry: { list: () => [{ path: ws }] },
-        agents: { list: () => [{ id: 'sess-1', ctx: agentCtx }] },
+        agents,
         tools: { register: () => {} },
       },
     })
@@ -183,11 +199,14 @@ describe('B3 多步装机走 effect(中途失败逆序回滚)', () => {
     const ws = makeWorkspace()
     const order: string[] = []
     const sink: unknown[] = []
-    const agentCtx = makeAgentCtx(sink)
+    const services: Record<string, unknown> = {}
+    const agentCtx = makeAgentCtx(sink, [], [], services)
+    const agents = makeAgentsRegistry([{ id: 'sess-1', ctx: agentCtx }])
+    services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
         workspaceRegistry: { list: () => [{ path: ws }] },
-        agents: { list: () => [{ id: 'sess-1', ctx: agentCtx }] },
+        agents,
         tools: { register: () => {} },
       },
     })
@@ -214,11 +233,14 @@ describe('B4 汇合测试(手册 §13:加载A→卸载A→加载B→卸载B→�
     const toolNames: string[] = []
     const released: string[] = []
     const injected: string[] = []
-    const agentCtx = makeAgentCtx(contexts, released, injected)
+    const services: Record<string, unknown> = {}
+    const agentCtx = makeAgentCtx(contexts, released, injected, services)
+    const agents = makeAgentsRegistry([{ id: 'sess-1', ctx: agentCtx }])
+    services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
         workspaceRegistry: { list: () => [{ path: ws }] },
-        agents: { list: () => [{ id: 'sess-1', ctx: agentCtx }] },
+        agents,
         tools: { register: (t: { name: string }) => { toolNames.push(t.name) } },
       },
     })
@@ -348,12 +370,15 @@ describe('B2 per-agent 注册随卸载交回(persona / status / 门禁)', () => 
       return { dispose: () => Promise.resolve() }
     }
     self.on = () => () => { sectionDisposed.push('on') }
-    self.get = (name: string) => (name === 'agentPresets' ? writingPresets : undefined)
+    const services: Record<string, unknown> = { agentPresets: writingPresets }
+    self.get = (name: string) => services[name]
+    const agents = makeAgentsRegistry([{ id: 'sess-1', ctx: self }])
+    services['agents'] = agents
 
     const { host, effects } = makeHost({
       ready: {
         workspaceRegistry: { list: () => [{ path: ws }] },
-        agents: { list: () => [{ id: 'sess-1', ctx: self }] },
+        agents,
       },
     })
     apply(host as never)
@@ -372,10 +397,14 @@ describe('B5 工作范围状态随 fiber 生命周期(不是模块级泄漏)', (
   it('卸载后工作范围交回,重装不继承上一轮的值', () => {
     const wsA = makeWorkspace()
     const sink: unknown[] = []
+    const services: Record<string, unknown> = {}
+    const agentCtx = makeAgentCtx(sink, [], [], services)
+    const agents = makeAgentsRegistry([{ id: 'sess-1', ctx: agentCtx }])
+    services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
         workspaceRegistry: { list: () => [{ path: wsA }] },
-        agents: { list: () => [{ id: 'sess-1', ctx: makeAgentCtx(sink) }] },
+        agents,
       },
     })
     apply(host as never)
@@ -393,10 +422,14 @@ describe('B5 工作范围状态随 fiber 生命周期(不是模块级泄漏)', (
     const sinkA: unknown[] = []
     const sinkB: unknown[] = []
 
+    const servicesA: Record<string, unknown> = {}
+    const agentCtxA = makeAgentCtx(sinkA, [], [], servicesA)
+    const agentsA = makeAgentsRegistry([{ id: 'a-1', ctx: agentCtxA }])
+    servicesA['agents'] = agentsA
     const a = makeHost({
       ready: {
         workspaceRegistry: { list: () => [{ path: wsA }] },
-        agents: { list: () => [{ id: 'a-1', ctx: makeAgentCtx(sinkA) }] },
+        agents: agentsA,
       },
     })
     apply(a.host as never)
@@ -404,10 +437,14 @@ describe('B5 工作范围状态随 fiber 生命周期(不是模块级泄漏)', (
     expect(rootAfterA).toBe(wsA)
 
     // 第二个实例装上来:先装那一份的观察值不应被悄悄改写
+    const servicesB: Record<string, unknown> = {}
+    const agentCtxB = makeAgentCtx(sinkB, [], [], servicesB)
+    const agentsB = makeAgentsRegistry([{ id: 'b-1', ctx: agentCtxB }])
+    servicesB['agents'] = agentsB
     const b = makeHost({
       ready: {
         workspaceRegistry: { list: () => [{ path: wsB }] },
-        agents: { list: () => [{ id: 'b-1', ctx: makeAgentCtx(sinkB) }] },
+        agents: agentsB,
       },
     })
     apply(b.host as never)

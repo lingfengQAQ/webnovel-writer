@@ -1,8 +1,3 @@
-@deepseek-ai/dsh-system-prompt@0.2.3-alpha.4
-SPDX: MIT
-Repository: git+https://github.com/deepseek-ai/deepseek-harness.git
-
---- LICENSE ---
 MIT License
 
 Copyright (c) 2026 DeepSeek
