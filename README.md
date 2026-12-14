@@ -32,12 +32,9 @@
 
 <table style="border-collapse: collapse; margin-bottom: 12px;">
 <tr>
-<td width="150" align="center" valign="middle">
-<a href="https://88api.ai/?utm_source=webnovel-writer" target="_blank"><img src="docs/assets/sponsors/88api-logo.png" alt="88API" width="88"/></a>
-</td>
-<td width="550" valign="middle" style="padding: 10px 14px; line-height: 1.45;">
-<strong><a href="https://88api.ai/?utm_source=webnovel-writer">88API</a> — 90+ 模型一站式 API</strong>，<br>
-Claude、GPT、Gemini 官方渠道，长篇创作稳定供应
+<td width="1200" style="border: 1px solid #000; padding: 10px 14px; line-height: 1.45;">
+<a href="https://88api.ai/?utm_source=webnovel-writer" target="_blank"><img src="docs/assets/sponsors/88api-banner.png" alt="88API · 90+ 模型一站式 API" width="728"/></a><br>
+<a href="https://88api.ai/?utm_source=webnovel-writer">88API</a> — 90+ 模型一站式 API，Claude、GPT、Gemini 官方渠道，长篇创作稳定供应
 </td>
 </tr>
 </table>
