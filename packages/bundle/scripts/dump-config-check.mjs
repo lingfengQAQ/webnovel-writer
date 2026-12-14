@@ -18,6 +18,7 @@ assert.equal(writing[0].insert[0].config.name, '写作模式')
 assert.equal(writing[0].insert[0].config.order, 5)
 assert.equal(writing[0].insert[0].config.selectedDefault, undefined)
 assert.equal(fs.readFileSync(path.join(root, 'presets/writing.patch.yml')).equals(fs.readFileSync(path.join(root, '../meta/presets/writing.patch.yml'))), true)
+assert.equal(fs.readFileSync(path.join(root, 'licenses/dsh-preset.txt')).equals(fs.readFileSync(path.join(root, '../meta/licenses/dsh-preset.txt'))), true)
 const lib = fs.readFileSync(path.join(root, 'lib/cli.js'), 'utf8')
 for (const [relative, name] of thinScripts) {
   const text = fs.readFileSync(path.join(root, relative), 'utf8')

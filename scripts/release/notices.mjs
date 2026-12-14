@@ -59,7 +59,7 @@ export function writeNotices(packageRoot, builds) {
     const filename = `${entry.name.replaceAll('@', '').replaceAll('/', '__')}--${entry.version}.txt`
     expected.add(filename)
     const text = [`${entry.name}@${entry.version}`, `SPDX: ${entry.license}`, `Repository: ${entry.repository ?? 'see package metadata'}`, '',
-      ...entry.files.flatMap(name => [`--- ${name} ---`, fs.readFileSync(path.join(entry.licenseDirectory, name), 'utf8'), ''])].join('\n')
+      ...entry.files.flatMap(name => [`--- ${name} ---`, fs.readFileSync(path.join(entry.licenseDirectory, name), 'utf8').replaceAll('\r\n', '\n'), ''])].join('\n')
     fs.writeFileSync(path.join(licenses, filename), text.trimEnd() + '\n')
     rows.push(`| ${entry.name} | ${entry.version} | ${entry.license} | [${entry.files.includes('DECLARATION.txt') ? 'Declaration and license terms' : 'Original notices'}](licenses/${filename}) |`)
   }

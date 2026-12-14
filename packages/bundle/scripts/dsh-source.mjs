@@ -74,8 +74,5 @@ export function loadSourceHost(input) {
   return {
     root, commit, get, entry, typePaths, version: source.version,
     has: name => packages.has(name),
-    registryRoots: packages.has('@deepseek-ai/dsh-tool-registry-native'),
-    sessionStore: packages.has('@deepseek-ai/dsh-session-store'),
-    sessionDataPersisted: packages.has('@deepseek-ai/dsh-session-data-persisted'),
   }
 }

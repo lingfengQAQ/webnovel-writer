@@ -43,7 +43,7 @@ it('原生 subagent 显式角色、普通同级隔离及持久恢复', async () 
     else {
       const host = loadSourceHost(source)
       fs.mkdirSync(path.join(root, 'node_modules/@deepseek-ai'), { recursive: true })
-      for (const name of ['cordis', 'dsh-tools', host.registryRoots ? 'dsh-tool-registry-ptc' : 'dsh-tool-executor-native', 'dsh-llm', 'dsh-session', 'dsh-credentials', 'dsh-skill-filesystem']) {
+      for (const name of ['cordis', 'dsh-tools', 'dsh-tool-registry-ptc', 'dsh-llm', 'dsh-session', 'dsh-credentials', 'dsh-skill-filesystem']) {
         fs.symlinkSync(host.get(`@deepseek-ai/${name}`).directory, path.join(root, 'node_modules/@deepseek-ai', name), 'junction')
       }
     }
@@ -59,7 +59,7 @@ it('原生 subagent 显式角色、普通同级隔离及持久恢复', async () 
         reranking: path.join(packageRoot, '../embedding-provider/src/reranking.ts'),
       },
       outdir: root, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', target: 'node20', format: 'esm',
-      external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tool-executor-native', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
+      external: ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-skill-filesystem', 'node:*'],
       banner: { js: "import { createRequire as __createRequire } from 'node:module'\nconst require = __createRequire(import.meta.url)" },
     })
     await promisify(execFile)(process.execPath, [path.join(packageRoot, 'tests/fixtures/host-loader.mjs'), root,

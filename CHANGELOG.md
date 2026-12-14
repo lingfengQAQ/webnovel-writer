@@ -2,6 +2,24 @@
 
 此处记录 DSH 工作台安装包版本。v6 的更新记录保留在 master 分支。
 
+## [8.4.6] — 2026-12-14
+
+本版全面适配 **DSH 0.3.0-rc.1**（`dsh-v0.3.0-rc.1` / `bb6cdc38`，Cordis `4.2.0`、Schemastery `3.20.0`、Cosmokit `1.10.0`、React `19.3.1`、Node `^24.22.3 || >=26.13.1`），并剔除此前为兼容 DSH `0.2.x`、Cordis `4.1` 与 React `18` 保留的全部历史兼容代码；四个安装包统一为 8.4.6。仍在使用 DSH `0.2.2-rc.1`–`0.2.3-alpha.4` 的用户请继续固定 Scriptor `8.4.5`。
+
+### DSH 0.3.0-rc.1 适配与历史兼容代码清理
+
+- 适配 `0.3.0-rc.1` 执行宿主重命名（`refactor(exec-host)!`）：`ToolExecution.host`、`ToolCallParent.host`（`{ token, host }`）与 `PtcToolRegistry` 的 `host: 'bound'` 选项同步切至新版字段，移除旧 `environment` 字段与裸 `ToolExecutionToken` 父凭证分支。
+- 全面剔除 `0.2.x` 运行时与测试夹具兼容层：
+  - 移除已删除包 `@deepseek-ai/dsh-tool-executor-native` 可选 peer 及其延迟回退分支，写作子代理直接通过 `NativeToolRegistry` 挂载；移除 `nativeToolRuntime` 面向旧 `0.2.2` 的 `tools.execute` 直接写入回退、无损 JSON 快照垫片与 `tools.executable` / `toolSet` 旧分支。
+  - 移除 `AgentRegistry.roots()`（`0.2.2-rc.1`）旧分支、`KNOWN_SESSION_EVENT_TYPES.has('workspace-root/change')` 旧探测分支，以及真实 Loader 与隔离冒烟夹具中的旧执行器/旧会话条件分支。
+  - 客户端全面切至 `0.3.0-rc.1` 原生接口：文档打开与拦截器仅绑定 `remote.desktopFiles.open`（保留 Cordis 4.2 getter 代理的调用方作用域、精确描述符还原与卸载安全），移除 `remote.session.openWorkspacePath` 回退；检索增强仅读取 `remote.models.catalog`，移除 `remote.session.modelCatalog` 回退；鲸鱼娘桌宠仅订阅 `uiSession.pendingInteractions`，移除旧 `uiSession.sessionStatus` 回退。
+- 同步写作模式预设（`writing.patch.yml`）至 DSH `0.3.0-rc.1` 标准预设基线：新增 `@deepseek-ai/dsh-time-context`，移除 `0.3.0-rc.1` 默认 web bundle 中已下线的 `tool-ralph` 与外置子代理占位条目，并将 `tool-subagent-control` 对齐新版默认配置。
+
+### 依赖门槛与发行说明
+
+- 四包 `engines.dsh` 与 DSH peer 范围统一更新为 `>=0.3.0-rc.1 <0.4.0-0`，`engines.node` 对齐 DSH `0.3.0-rc.1` 的 `^24.22.3 || >=26.13.1`（桌面端内置 `24.22.3`），Cordis peer 更新为 `^4.2.0`，客户端三包 React peer 收敛为 `^19.0.0`。
+- `@linfengqaqtat/dsh-scriptor`、`dsh-scriptor-full`、`dsh-scriptor-retrieval`、`dsh-scriptor-companion` 四包统一升级为 8.4.6；全仓 `pnpm audit --prod` 0 漏洞、`pnpm audit --audit-level=high` 零高危/严重。
+
 ## [8.4.5] — 2026-12-08
 
 本版将开发与 CI 基线升级至 **DSH 0.2.3-alpha.4**（Node `24.22.3`、React 19、Cordis `4.2.0-alpha.3`），同时保持对 **DSH 0.2.2-rc.1–0.2.2-rc.5** 的运行时向下兼容（四包 `engines.node` 维持 `>=24.21.0`，桌面正式版与开发版/Beta 均可直接安装），并纳入可选 `@linfengqaqtat/dsh-scriptor/ptc` 入口；四个安装包统一为 8.4.5。

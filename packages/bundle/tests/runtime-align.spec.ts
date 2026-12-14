@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { ToolRuntime, type ToolRuntime as ToolRuntimeType } from '@deepseek-ai/dsh-tools'
 import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import SessionDataPersisted from '@deepseek-ai/dsh-session-data-persisted'
 import Projection from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { createScope } from '@deepseek-ai/dsh-scope'
@@ -21,6 +22,8 @@ import * as fs from 'node:fs'
 import * as nodePath from 'node:path'
 import * as os from 'node:os'
 import { apply, resetWorkspaceRoot } from '../src'
+import { isMainAgent, isWritingAgent } from '../src/agent-mode'
+import { trustedWriteRuntime } from '../src/native-write'
 import { NOVEL_TOOL_NAMES } from '../src/novel-tools'
 import { removeSync } from '../../core/src/repo/remove'
 import { settlementPack } from './fixtures/settlement-pack'
@@ -47,11 +50,12 @@ class UserQuestionsStub extends Service {
   }
 }
 
-/** 极窄 agents stub：真实服务键，list() 驱动 bundle 的初装路径。 */
+/** 极窄 agents stub：真实服务键，同时提供 list() 与精确实例 get(id)。 */
 class AgentsStub extends Service {
-  items: unknown[] = []
+  items: Array<{ readonly id: string }> = []
   constructor(ctx: Context) { super(ctx, 'agents') }
   list = (): unknown[] => this.items
+  get = (id: string): unknown => this.items.find(item => item.id === id)
 }
 
 /** 这些对齐用例模拟写作模式；普通模式不注册小说工具。 */
@@ -108,7 +112,7 @@ function makeAgent(
   return { agent, events, scope }
 }
 
-async function loadBundle(root: Context, ws: string, agents: unknown[]): Promise<{ unload: () => Promise<void>; uq: UserQuestionsStub }> {
+async function loadBundle(root: Context, ws: string, agents: Array<{ readonly id: string }>): Promise<{ unload: () => Promise<void>; uq: UserQuestionsStub; agentsStub: AgentsStub }> {
   await root.plugin(WritingPresetStub)
   await root.plugin(UserQuestionsStub)
   await root.plugin(WorkspaceRegistryStubFactory(ws))
@@ -120,6 +124,7 @@ async function loadBundle(root: Context, ws: string, agents: unknown[]): Promise
   const fiber = await root.plugin({ name: bundle.name, apply: bundle.apply })
   return {
     uq: svc('userQuestions') as UserQuestionsStub,
+    agentsStub,
     unload: async () => { await fiber.dispose() },
   }
 }
@@ -161,6 +166,7 @@ describe('dsh 运行时对齐:主 Agent scoped 工具面', () => {
     resetWorkspaceRoot()
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(SessionDataPersisted)
     await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
@@ -184,6 +190,7 @@ describe('dsh 运行时对齐:主 Agent scoped 工具面', () => {
     resetWorkspaceRoot()
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(SessionDataPersisted)
     await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
@@ -223,6 +230,7 @@ describe('dsh 运行时对齐:ToolRunContext 透传与作者裁决', () => {
     UserQuestionsStub.captured = []
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(SessionDataPersisted)
     await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
@@ -257,6 +265,7 @@ describe('dsh 运行时对齐:ToolRunContext 透传与作者裁决', () => {
     UserQuestionsStub.captured = []
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(SessionDataPersisted)
     await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
@@ -285,6 +294,7 @@ describe('dsh 运行时对齐:子 Agent 审批策略与卸载重载等价性', (
     resetWorkspaceRoot()
     const ws = mkWorkspace()
     const root = new Context()
+    await root.plugin(SessionDataPersisted)
     await root.plugin(Projection)
     await root.plugin(SystemPrompt)
     await root.plugin(ToolRuntime)
@@ -314,5 +324,74 @@ describe('dsh 运行时对齐:子 Agent 审批策略与卸载重载等价性', (
     const subRejected = await execTool(tools, sub.agent, 'novel_select_book', { bookId: 'test-book' })
     expect(JSON.stringify(subRejected)).toContain('UNKNOWN_TOOL')
     await disposeRoot(root)
+  })
+
+  it('主控身份校验在注册表缺失、抛错、过时实例及 pre-execute 撤销时均 fail-closed', async () => {
+    for (const mode of ['missing', 'get-error', 'lookup-error', 'stale', 'subagent', 'live'] as const) {
+      const agent = {
+        id: 'same',
+        session: { header: { origin: mode === 'subagent' ? 'subagent' : 'user' } },
+        ctx: {
+          get(name: string) {
+            if (name === 'agents') {
+              if (mode === 'get-error') throw new Error('agents unavailable')
+              if (mode === 'missing') return undefined
+              return {
+                get() {
+                  if (mode === 'lookup-error') throw new Error('lookup failed')
+                  return mode === 'stale' ? { ...agent } : agent
+                },
+              }
+            }
+            if (name === 'agentPresets') return { serviceFor: () => ({ mode: 'writing' }) }
+            return undefined
+          },
+        },
+      }
+      expect(isMainAgent(agent) && isWritingAgent(agent), mode).toBe(mode === 'live')
+    }
+
+    resetWorkspaceRoot()
+    const ws = mkWorkspace()
+    const root = new Context()
+    await root.plugin(SessionDataPersisted)
+    await root.plugin(Projection)
+    await root.plugin(SystemPrompt)
+    await root.plugin(ToolRuntime)
+    mountNativeRoot(root)
+
+    const main = makeAgent(root, 'main-revoke', { cwd: ws })
+    const { unload, agentsStub } = await loadBundle(root, ws, [main.agent])
+    const tools = (root as unknown as { get(n: string): ToolRuntimeType }).get('tools')
+    let writeRuns = 0
+    const offWrite = tools.register({
+      name: 'write', description: 'Revoke probe write', parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+      execute: () => { writeRuns++; return 'ok' },
+    })
+    const results: Array<{ isError: boolean }> = []
+    const offResult = root.on('tools/result', (_exec, result) => { results.push({ isError: result.isError }) })
+    const offPre = root.on('tools/pre-execute', async (_exec, next) => {
+      agentsStub.items = []
+      return next()
+    })
+    try {
+      const runtime = trustedWriteRuntime(root, input =>
+        input.agent !== undefined && isMainAgent(input.agent as never) && isWritingAgent(input.agent as never))
+      const denied = await runtime.execute({
+        callId: 'revoked-agent-write' as never,
+        agent: main.agent as never,
+        signal: new AbortController().signal,
+        name: 'write',
+        arguments: {},
+      })
+      expect(denied.isError).toBe(true)
+      expect(writeRuns).toBe(0)
+      expect(results).toEqual([{ isError: true }])
+    } finally {
+      offPre(); offResult(); offWrite()
+      await unload()
+      await disposeRoot(root)
+    }
   })
 })

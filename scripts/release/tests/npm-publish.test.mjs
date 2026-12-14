@@ -86,6 +86,8 @@ async function fixture(callback) {
       manifest.dsh = { bundle: { patch: ['./cordis.patch.yml', './presets/writing.patch.yml'] } }
       files['cordis.patch.yml'] = fs.readFileSync(path.join(root, 'packages/meta/cordis.patch.yml'), 'utf8')
       files['presets/writing.patch.yml'] = fs.readFileSync(path.join(root, 'packages/meta/presets/writing.patch.yml'), 'utf8')
+      files['THIRD_PARTY_NOTICES.md'] = fs.readFileSync(path.join(root, 'packages/meta/THIRD_PARTY_NOTICES.md'), 'utf8')
+      files['licenses/dsh-preset.txt'] = fs.readFileSync(path.join(root, 'packages/meta/licenses/dsh-preset.txt'), 'utf8')
     }
     if (index === 3) {
       manifest.dsh = { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web' } }
@@ -158,13 +160,22 @@ test('GitHub test validation is explicit, main-only and cannot relax the stable 
     assert.throws(() => checkPublishableManifest({ ...candidate, ...change }, { channel: 'github-test' }))
   }
 })
-test('full package requires exact dependencies and a DSH bundle declaration', () => fixture(({ directory, packages }) => {
+test('full package requires exact dependencies, preset notice and a DSH bundle declaration', () => fixture(({ directory, packages }) => {
   const filename = path.join(directory, packages[2].tarball)
   checkMetaPackage(filename, version, version)
   assert.throws(() => checkMetaPackage(filename, version, '0.0.9'))
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'packages/meta/package.json'), 'utf8'))
   manifest.version = version
   manifest.dependencies = { '@linfengqaqtat/dsh-scriptor': version, '@linfengqaqtat/dsh-scriptor-retrieval': version }
+  // Missing upstream preset MIT notice must fail meta tarball validation.
+  fs.writeFileSync(filename, archive({
+    'package.json': manifest,
+    LICENSE: 'GNU GENERAL PUBLIC LICENSE',
+    'README.md': 'Example',
+    'cordis.patch.yml': fs.readFileSync(path.join(root, 'packages/meta/cordis.patch.yml'), 'utf8'),
+    'presets/writing.patch.yml': fs.readFileSync(path.join(root, 'packages/meta/presets/writing.patch.yml'), 'utf8'),
+  }))
+  assert.throws(() => checkMetaPackage(filename, version, version), /Missing THIRD_PARTY_NOTICES\.md/)
   delete manifest.dsh
   fs.writeFileSync(filename, archive({ 'package.json': manifest }))
   assert.throws(() => checkMetaPackage(filename, version, version))

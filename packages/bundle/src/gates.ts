@@ -31,16 +31,19 @@ import {
   type PreToolDecision,
 } from '@webnovel/core'
 import { parseBookPathInput } from './paths'
-import type { HostAdmission, HostToolParent } from './host-tools'
+import type { ToolCallParent, ToolHostTarget } from '@deepseek-ai/dsh-tools'
+import type { HostToolStep } from './host-tools'
 
 /** 与真实 dsh ToolExecution 的消费交集(窄声明)。 */
-export interface PreToolExec extends HostAdmission {
-  readonly parent?: HostToolParent
+export interface PreToolExec {
+  readonly toolStep?: HostToolStep
+  readonly parent?: ToolCallParent
   readonly callId?: string
   readonly name?: string
   readonly arguments?: unknown
   readonly agent?: { readonly id: string }
   readonly signal?: AbortSignal
+  readonly host?: ToolHostTarget
 }
 
 /** 与真实 PreToolDecision 的允许/拒绝/确认交集。 */

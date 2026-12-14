@@ -38,20 +38,31 @@ describe('包冒烟', () => {
       systemPrompt: { context: (c: unknown) => void }
       inject: (deps: unknown, cb: (scope: unknown) => void) => unknown
       on: (e: string) => void
+      get: (name: string) => unknown
     }
 
-    const makeAgentCtx = (): FakeAgentCtx => ({
-      systemPrompt: {
-        context: (c) => { registeredContexts.push(c as never) },
-      },
-      inject: (deps, cb) => {
-        if ((deps as string[]).every(name => name in fakeCtx)) cb(fakeCtx)
-        return undefined
-      },
-      on: (e) => { agentCtxEvents.push(e) },
-      get: (name: string) => (name === 'agentPresets' ? { serviceFor: (_agent: unknown, key: string) => (key === 'webnovelWriting' ? { mode: 'writing' as const } : undefined) } : undefined),
-    })
+    const liveAgents: AgentLike[] = []
+    const agents = { list: () => liveAgents, get: (id: string) => liveAgents.find((item) => item.id === id) }
+    const makeAgentCtx = (): FakeAgentCtx => {
+      const ctxObj: FakeAgentCtx = {
+        systemPrompt: {
+          context: (c) => { registeredContexts.push(c as never) },
+        },
+        inject: (deps, cb) => {
+          if ((deps as string[]).every(name => name in ctxObj)) cb(ctxObj)
+          return undefined
+        },
+        on: (e) => { agentCtxEvents.push(e) },
+        get: (name: string) => (
+          name === 'agents' ? agents
+            : name === 'agentPresets' ? { serviceFor: (_agent: unknown, key: string) => (key === 'webnovelWriting' ? { mode: 'writing' as const } : undefined) }
+              : undefined
+        ),
+      }
+      return ctxObj
+    }
     const fakeCtx = makeAgentCtx()
+    liveAgents.push({ id: 'sess-1', ctx: fakeCtx })
 
     const hostCtx = {
       logger: { info: () => {}, warn: () => {} },
@@ -59,7 +70,7 @@ describe('包冒烟', () => {
         if (n === 'workspaceRegistry') {
           return { list: () => [{ path: ws }] }
         }
-        if (n === 'agents') return { list: () => [{ id: 'sess-1', ctx: fakeCtx }] }
+        if (n === 'agents') return agents
         return undefined
       },
       on: (e: string, l: unknown) => { if (e === 'agent/created') createdListeners.push(l as never) },
@@ -77,7 +88,9 @@ describe('包冒烟', () => {
 
     // agent/created 新起 agent 也 attach
     const newCtx = makeAgentCtx()
-    for (const l of createdListeners) l({ agent: { id: 'sess-2', ctx: newCtx } })
+    const createdAgent: AgentLike = { id: 'sess-2', ctx: newCtx }
+    liveAgents.push(createdAgent)
+    for (const l of createdListeners) l({ agent: createdAgent })
     const created = registeredContexts.filter((c) => c.name === 'webnovel.status')
     expect(created.length).toBe(2)
 

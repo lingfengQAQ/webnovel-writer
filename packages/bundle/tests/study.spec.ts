@@ -113,9 +113,9 @@ async function serve(
     id: 'main', status: 'idle' as string, session: { header: { cwd: root } }, followup,
     ctx: { get: (name: string) => name === 'sandboxPolicy' ? policy : name === 'workingDirectory' ? workingDirectory : undefined },
   }
-  const child = { ...agent, id: 'child' }
+  const child = { ...agent, id: 'child', session: { header: { cwd: root, origin: 'subagent' } } }
   const runtime: StudyWebRuntime = {
-    agents: { get: id => id === 'main' ? agent : id === 'child' ? child : undefined, roots: () => [agent] },
+    agents: { get: id => id === 'main' ? agent : id === 'child' ? child : undefined },
   }
   const handler = createStudyHandler(runtime, indexing, undefined, editorRequests)
   const base = 'http://127.0.0.1'
@@ -336,7 +336,7 @@ describe('已通过宿主认证的书房 Fetch 保存和原生通知入口', () 
   it('普通会话只保存，不发送写作通知，并拒绝 AI 写作', async () => {
     const followup = vi.fn()
     const agent = { id: 'main', status: 'idle' as string, session: { header: { cwd: root } }, followup }
-    const runtime: StudyWebRuntime = { agents: { get: () => agent, roots: () => [agent] } }
+    const runtime: StudyWebRuntime = { agents: { get: () => agent } }
     const handler = createStudyHandler(runtime, undefined, undefined, new EditorRequestHub(), () => false)
     const post = async (method: string, input: object) => {
       const response = await handler(new Request('http://127.0.0.1' + STUDY_API_PATH + method, {
@@ -448,7 +448,7 @@ describe('书房编辑器请求', () => {
       session: { header: { cwd: root }, get seq() { return events.length }, eventAt: (seq: number) => events[seq] },
       followup,
     }
-    const runtime: StudyWebRuntime = { agents: { get: id => id === 'main' ? agent : undefined, roots: () => [agent] } }
+    const runtime: StudyWebRuntime = { agents: { get: id => id === 'main' ? agent : undefined } }
     const handler = createStudyHandler(runtime, undefined, undefined, editorRequests)
     const post = async (method: string, input: object) => {
       const response = await handler(new Request('http://127.0.0.1' + STUDY_API_PATH + method, {

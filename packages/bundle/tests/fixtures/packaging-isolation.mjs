@@ -8,12 +8,6 @@ const [profile, hostAnchor, blockedSource, reportPath] = process.argv.slice(2)
 assert.equal(process.permission.has('fs.read', blockedSource), false)
 assert.throws(() => fs.readFileSync(blockedSource), { code: 'ERR_ACCESS_DENIED' })
 const require = createRequire(hostAnchor)
-const hasHostPackage = name => {
-  try { require.resolve(name); return true } catch { return false }
-}
-const nativeTools = require('@deepseek-ai/dsh-tools/pipeline').NativeToolRegistry ? 'tool-registry-native' : 'tool-executor-native'
-const hasSessionStore = hasHostPackage('@deepseek-ai/dsh-session-store')
-const hasSessionDataPersisted = hasHostPackage('@deepseek-ai/dsh-session-data-persisted')
 const checkEmbedding = process.argv.includes('--embedding')
 const packageRequire = checkEmbedding
   ? createRequire(require.resolve('@linfengqaqtat/dsh-scriptor-full/package.json', { paths: [profile] }))
@@ -24,12 +18,12 @@ const resolution = JSON.parse(fs.readFileSync(path.join(profile, 'scriptor-probe
 const configPath = path.join(path.dirname(reportPath), 'isolation-loader.json')
 const config = [
   { id: 'llm', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')).href },
-  { id: 'session', name: pathToFileURL(require.resolve(hasSessionStore ? '@deepseek-ai/dsh-session-store' : '@deepseek-ai/dsh-session')).href },
-  ...(hasSessionDataPersisted ? [{ id: 'session-data-persisted', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-session-data-persisted')).href }] : []),
+  { id: 'session', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-session-store')).href },
+  { id: 'session-data-persisted', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-session-data-persisted')).href },
   { id: 'agent', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-agent')).href },
   { id: 'system-prompt', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-system-prompt')).href },
   { id: 'tools', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-tools')).href },
-  { id: nativeTools, name: pathToFileURL(require.resolve(`@deepseek-ai/dsh-${nativeTools}`)).href },
+  { id: 'tool-registry-native', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-tool-registry-native')).href },
   { id: 'fs', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-fs-local')).href, config: { cwd: process.cwd() } },
   { id: 'working-directory', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-working-directory')).href },
   { id: 'skills', name: pathToFileURL(require.resolve('@deepseek-ai/dsh-skill')).href },
@@ -51,19 +45,15 @@ const ctx = await boot('packaging-source-isolation', configPath, [], async host 
   await host.plugin(PluginPackages, { resolution })
 })
 try {
-  if (nativeTools === 'tool-registry-native') {
-    const owner = await import(pathToFileURL(packageRequire.resolve('@linfengqaqtat/dsh-scriptor/ptc')).href)
-    assert.equal(owner.name, 'scriptor-ptc-root')
-    assert.equal(typeof owner.apply, 'function')
-  }
+  const owner = await import(pathToFileURL(packageRequire.resolve('@linfengqaqtat/dsh-scriptor/ptc')).href)
+  assert.equal(owner.name, 'scriptor-ptc-root')
+  assert.equal(typeof owner.apply, 'function')
   const peers = {}
   const plugins = ['@linfengqaqtat/dsh-scriptor', ...(checkEmbedding ? ['@linfengqaqtat/dsh-scriptor-retrieval'] : [])]
   for (const plugin of plugins) {
     const manifest = JSON.parse(fs.readFileSync(packageRequire.resolve(`${plugin}/package.json`), 'utf8'))
     const parent = pathToFileURL(packageRequire.resolve(plugin)).href
-    peers[plugin] = Object.keys(manifest.peerDependencies).filter(peer => peer.startsWith('@deepseek-ai/') && !peer.includes('/dsh-client-')
-      && !(peer === '@deepseek-ai/dsh-tool-executor-native' && nativeTools === 'tool-registry-native')
-      && !(peer === '@deepseek-ai/dsh-tool-registry-ptc' && nativeTools === 'tool-executor-native'))
+    peers[plugin] = Object.keys(manifest.peerDependencies).filter(peer => peer.startsWith('@deepseek-ai/') && !peer.includes('/dsh-client-'))
     for (const peer of peers[plugin]) {
       assert.equal(fs.realpathSync.native(resolvePluginResource(peer, parent)), fs.realpathSync.native(require.resolve(peer)), `Duplicate Host peer: ${plugin} / ${peer}`)
     }

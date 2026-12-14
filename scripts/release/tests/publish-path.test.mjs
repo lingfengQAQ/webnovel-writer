@@ -48,6 +48,8 @@ function writeAssets(directory) {
       manifest.dsh = { bundle: { patch: ['./cordis.patch.yml', './presets/writing.patch.yml'] } }
       files['cordis.patch.yml'] = fs.readFileSync(path.join(root, 'packages/meta/cordis.patch.yml'), 'utf8')
       files['presets/writing.patch.yml'] = fs.readFileSync(path.join(root, 'packages/meta/presets/writing.patch.yml'), 'utf8')
+      files['THIRD_PARTY_NOTICES.md'] = fs.readFileSync(path.join(root, 'packages/meta/THIRD_PARTY_NOTICES.md'), 'utf8')
+      files['licenses/dsh-preset.txt'] = fs.readFileSync(path.join(root, 'packages/meta/licenses/dsh-preset.txt'), 'utf8')
     }
     if (index === 3) {
       manifest.dsh = { bundle: { patch: './cordis.patch.yml' }, client: { platform: 'web' } }

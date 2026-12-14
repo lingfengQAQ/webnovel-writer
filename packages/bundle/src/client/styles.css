@@ -5,7 +5,7 @@
 :where(.webnovel) :where(.nw-icon,.nw-tree-row,.nw-book-row,.nw-search-result,.nw-chapter-line,.nw-source-button,.nw-link-button,.nw-event-card){display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:none;color:inherit;font:inherit;cursor:pointer}:where(.webnovel) :where(.nw-icon,.nw-tree-row,.nw-book-row,.nw-search-result):hover:not(:disabled){background:var(--nw-hover)}:where(.webnovel) :where(.nw-icon,.nw-tree-row,.nw-book-row,.nw-search-result,.nw-chapter-line,.nw-source-button,.nw-link-button,.nw-event-card):disabled{opacity:.5;cursor:default}.webnovel .nw-icon{width:30px;min-width:30px;height:30px;padding:7px;color:var(--dsw-alias-label-secondary)}.webnovel .nw-icon:hover:not(:disabled){color:var(--dsw-alias-label-primary)}
 .webnovel .nw-empty{font-size:12px;line-height:1.8;color:var(--nw-muted);padding:8px 14px;margin:0}.webnovel .nw-error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:1.6;overflow-wrap:anywhere}.webnovel p.nw-error{margin:8px 12px}
 .nw-left{display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;width:100%;overflow:hidden}
-/* rc.3 provides a size container; its scrolling column has no percentage height. */
+/* DSH 0.3 sidebar provides a size container; its scrolling column has no percentage height. */
 .nw-left[data-section-scroller]{height:auto;max-height:100cqh;flex:none}
 /* Slot renderers add display:contents wrappers; the list marker identifies the actual native flex item. */
 .nw-left[data-section-scroller] .nw-native-workspaces :has(>[data-sidebar-list-area]){flex:1 1 auto;max-height:100%}

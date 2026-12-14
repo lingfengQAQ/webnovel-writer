@@ -53,7 +53,7 @@ test('staging copies the package allowlist, applies only the test manifest overl
   const manifest = { name: '@linfengqaqtat/dsh-scriptor', version: '8.4.0',
     files: ['lib/index.js', 'skills/**/*', 'licenses/*.txt', 'README.md', 'LICENSE'],
     scripts: { build: 'node build.mjs', prepare: 'must not execute' }, devDependencies: { '@webnovel/core': 'workspace:*' },
-    peerDependencies: { react: '18.3.1' }, publishConfig: { access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/' } }
+    peerDependencies: { react: '^19.0.0' }, publishConfig: { access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/' } }
   const files = { 'lib/index.js': 'export const value = 1\n', 'lib/third-party-inputs.json': '[]', 'skills/example/SKILL.md': '# Example\n',
     'licenses/example.txt': 'Original license\n', 'licenses/internal.json': '{}', 'README.md': '# Package\n', LICENSE: 'License\n',
     'src/private.ts': 'not packaged', 'package.json': JSON.stringify(manifest, null, 2) + '\n' }
