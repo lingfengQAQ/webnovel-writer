@@ -43,16 +43,6 @@
 <table style="border-collapse: collapse; margin-bottom: 12px;">
 <tr>
 <td style="border: 1px solid #000; padding: 10px 14px; line-height: 1.45;">
-<a href="https://console.x6.ai/register?code=SP8RFCLR" target="_blank"><img src="docs/assets/sponsors/x6-banner.jpg" alt="x6.ai · 一个 Key 调用所有模型 · 低至 1 折" width="728"/></a><br>
-<a href="https://console.x6.ai/register?code=SP8RFCLR">x6.ai</a>：一个 Key 调用所有主流模型，官 Key 直连(可蒸馏)和反代双通道，最低 1 折，注册送免费额度。支持支付宝、Google Pay、Apple Pay、Visa、Mastercard。<br>
-<a href="https://console.x6.ai/register?code=SP8RFCLR">x6.ai</a>: One API key for every major model. Official-key and proxy channels, up to 90% off, free credits on sign-up. Pay with Alipay, Google Pay, Apple Pay, Visa or Mastercard.
-</td>
-</tr>
-</table>
-
-<table style="border-collapse: collapse; margin-bottom: 12px;">
-<tr>
-<td style="border: 1px solid #000; padding: 10px 14px; line-height: 1.45;">
 <a href="https://www.aiyoyoo.com/register?aff=3BGQET3SVUJS" target="_blank"><img src="docs/assets/sponsors/crazytoken-banner.png" alt="CrazyToken · 全模型服务，直省 99%" width="728"/></a><br>
 <strong>Webnovel Writer × CrazyToken | 接入全球顶级大模型，为你的长篇连载创意保驾护航</strong><br>
 ❤️ 感谢 <strong><a href="https://www.aiyoyoo.com/register?aff=3BGQET3SVUJS">CrazyToken</a></strong> 对 Webnovel Writer 的赞助支持！<br>
