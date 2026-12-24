@@ -30,7 +30,7 @@ import preferenceStyles from './preferences.css'
 import { followPreference, installPreferences } from './preferences'
 import { installBundleConfig } from './bundle-config'
 
-export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs', 'conversation', 'sessions', 'uiWorkspace', 'remote', 'remote.workspaceFiles']
+export const inject = ['slots', 'sidebarRight', 'sidebarRightTabs', 'conversation', 'sessions', 'uiWorkspace', 'remote', 'remote:workspaceFiles']
 
 export function apply(host: ClientHost) {
   const preferences = installPreferences(host)
@@ -148,8 +148,8 @@ export function apply(host: ClientHost) {
   })
 }
 
-export function openNativeDocumentPath(host: Pick<ClientHost, 'get' | 'remote'>, target: string): (() => Promise<unknown>) | undefined {
-  const desktopFiles = (host.get('remote.desktopFiles') ?? host.remote?.['desktopFiles']) as { open?: NativeOpenFn } | undefined
+export function openNativeDocumentPath(host: Pick<ClientHost, 'get'>, target: string): (() => Promise<unknown>) | undefined {
+  const desktopFiles = host.get('remote:desktopFiles') as { open?: NativeOpenFn } | undefined
   if (typeof desktopFiles?.open === 'function') return () => desktopFiles.open!({ path: target })
   return undefined
 }
@@ -178,7 +178,7 @@ export function installNativeOpenInterceptors(
   host: Pick<ClientHost, 'inject' | 'sessions'>,
   openResolved: (sessionId: string, path: string, signal?: AbortSignal) => Promise<{ readonly opened: boolean } | undefined>,
 ): void {
-  const serviceKey = 'remote.desktopFiles'
+  const serviceKey = 'remote:desktopFiles'
   const methodName = 'open'
   host.inject([serviceKey], scope => scope.effect(() => {
     const remote = scope.get(serviceKey) as Record<string, unknown> | undefined

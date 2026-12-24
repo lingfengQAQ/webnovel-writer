@@ -65,7 +65,9 @@ try{
    await page.evaluate(()=>{window.whaleOwnedVideos=[...document.querySelectorAll('.whale-media video')]})
    await openMenu();await page.getByRole('button',{name:'隐藏桌宠',exact:true}).click();assert.equal(await pet.count(),0)
    assert.equal(await page.evaluate(()=>window.whaleOwnedVideos.every(v=>v.paused&&!v.hasAttribute('src'))),true)
-   await page.getByRole('button',{name:'设置',exact:true}).click()
+   const directSettings=page.getByRole('button',{name:'设置',exact:true})
+   if(await directSettings.isVisible().catch(()=>false)) await directSettings.click()
+   else { await page.getByRole('button',{name:'账号菜单',exact:true}).click(); await page.getByRole('menuitem',{name:'设置',exact:true}).click() }
    const general=page.getByText('通用',{exact:true});if(await general.isVisible())await general.click()
    await page.getByLabel('显示桌宠',{exact:true}).check();await pet.waitFor()
    await page.getByRole('button',{name:'恢复默认位置'}).click();await page.keyboard.press('Escape')
@@ -142,7 +144,9 @@ try{
    assert.equal(await page.locator('.whale-media img').evaluate(e=>getComputedStyle(e).opacity),'1')
    await openMenu();await page.getByText(/动画暂时无法播放/).waitFor();await shot('media-fallback')
    await page.getByRole('button',{name:'隐藏桌宠',exact:true}).click()
-   await page.getByRole('button',{name:'设置',exact:true}).click()
+   const directSettings=page.getByRole('button',{name:'设置',exact:true})
+   if(await directSettings.isVisible().catch(()=>false)) await directSettings.click()
+   else { await page.getByRole('button',{name:'账号菜单',exact:true}).click(); await page.getByRole('menuitem',{name:'设置',exact:true}).click() }
    const general=page.getByText('通用',{exact:true});if(await general.isVisible())await general.click()
    await page.getByLabel('显示桌宠',{exact:true}).check();await page.keyboard.press('Escape')
    await page.waitForFunction(()=>[...document.querySelectorAll('.whale-media video')].some(v=>!v.paused&&v.currentTime>.2))

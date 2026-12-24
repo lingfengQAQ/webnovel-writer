@@ -124,7 +124,7 @@ export function attachWritingDelegationToAgent(agent: AgentLike): (() => Promise
               required: [...parameters.required ?? [], 'role'],
             },
             // Inherit current.output directly (schema, render, presentationMeta).
-            // DSH 0.3.0-rc.1 subagent returns { kind: 'activation', name } and supplies its own presentationMeta.
+            // DSH 0.4 subagent returns { kind: 'activation', name } and supplies its own presentationMeta.
             async execute(args, exec) {
               const { role, bookId, chapter, ...task } = args as Record<string, unknown>
               if (!isRole(role) || typeof task['prompt'] !== 'string' || exec.agent !== agent) {

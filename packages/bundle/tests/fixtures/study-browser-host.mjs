@@ -221,7 +221,7 @@ export async function apply(ctx) {
   const setup = async scope => { await scope.get('agentPresets').mount(scope, 'scriptor') }
   const handle = exists ? await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions: options, setup })
     : await ctx.agents.create({ sessionId, meta: { cwd: root, title: 'S5 书房验收', agentPreset: 'scriptor' }, agentOptions: options, setup })
-  report.tools = ctx.get('tools').schemas(handle.agent).map(tool => tool.name).filter(name => name.startsWith('novel_')).sort()
+  report.tools = ctx.get('tools').getAll(handle.agent).map(tool => tool.name).filter(name => name.startsWith('novel_')).sort()
   report.skills = (await ctx.get('skills').list({ cwd: root, scope: handle.agent }))
     .filter(skill => skill.provider === 'webnovel-bundled').map(skill => skill.name).sort()
   const offMaintenance = maintenanceDemo ? ctx.on('user-questions/request', async request => {

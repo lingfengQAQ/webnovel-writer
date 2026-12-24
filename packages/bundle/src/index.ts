@@ -16,6 +16,8 @@
  *   tools/pre-execute。
  */
 
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ToolCallParent, ToolExecutionToken, ToolHostTarget, ToolRuntime } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
@@ -110,37 +112,67 @@ export { volumeSummaryCli } from './scripts/volume-summary-cli'
  */
 interface WorkspaceRootState {
   root: string | undefined
+  /** 未经 realpath 展开的原始工作区根（供物理目录校验在规范化之前判别重定向）。 */
+  rawRoot: string | undefined
   /** 当前值是否只是 headless 兜底（进程 cwd），可被 registry 真值覆盖。 */
   isFallback: boolean
+  /** 实时工作区注册表引用：存在时按需读取当前主目录，随工作区删除/重排即时生效。 */
+  registry: WorkspaceRegistryLike | undefined
 }
 
-const workspaceRootState: WorkspaceRootState = { root: undefined, isFallback: false }
+const workspaceRootState: WorkspaceRootState = { root: undefined, rawRoot: undefined, isFallback: false, registry: undefined }
 
 export function currentWorkspaceRoot(): string | undefined {
+  if (workspaceRootState.registry !== undefined) {
+    const live = liveWorkspaceMainDirectory(workspaceRootState.registry)
+    if (live !== undefined) {
+      workspaceRootState.root = undefined
+      workspaceRootState.rawRoot = undefined
+      workspaceRootState.isFallback = false
+      return canonicalizePath(live)
+    }
+    if (!workspaceRootState.isFallback) return undefined
+  }
   return workspaceRootState.root
 }
 
-/** 认领工作范围真值（registry 路径）；覆盖兜底值。 */
+/** 认领工作范围真值（显式路径）；覆盖兜底值并解除实时注册表绑定。 */
 export function registerWorkspaceRoot(root: string): void {
+  workspaceRootState.registry = undefined
+  workspaceRootState.rawRoot = root
   workspaceRootState.root = canonicalizePath(root)
   workspaceRootState.isFallback = false
 }
 
 /** 认领 headless 兜底值（进程 cwd）；标记为可被真值覆盖。 */
 function registerFallbackRoot(root: string): void {
+  workspaceRootState.rawRoot = root
   workspaceRootState.root = canonicalizePath(root)
   workspaceRootState.isFallback = true
 }
 
 /** 清空工作范围（卸载与测试共用的唯一重置入口）。 */
 export function resetWorkspaceRoot(): void {
+  workspaceRootState.registry = undefined
   workspaceRootState.root = undefined
+  workspaceRootState.rawRoot = undefined
   workspaceRootState.isFallback = false
 }
 
 /** 交回工作范围（仅当仍是本轮认到的那一份，避免踩掉他人后写的值）。 */
 function releaseWorkspaceRoot(claimed: string | undefined): void {
-  if (claimed !== undefined && workspaceRootState.root === claimed) resetWorkspaceRoot()
+  if (claimed !== undefined && workspaceRootState.root === claimed) {
+    workspaceRootState.root = undefined
+    workspaceRootState.rawRoot = undefined
+    workspaceRootState.isFallback = false
+  }
+}
+
+/** 解除当前绑定的实时工作区注册表引用（仅当仍是本轮绑定的实例）。 */
+function releaseWorkspaceRegistry(registry: WorkspaceRegistryLike | undefined): void {
+  if (registry !== undefined && workspaceRootState.registry === registry) {
+    workspaceRootState.registry = undefined
+  }
 }
 
 /**
@@ -259,26 +291,130 @@ function inside(root: string, target: string): boolean {
   return isInsidePath(root, target)
 }
 
-/**
- * 认领工作范围（唯一来源是 workspaceRegistry —— 它自己就把记录存在存储领域里，
- * 我们不另存一份，2026-09-01 审计甲2）。可重入：依赖后到时再跑一次即认到。
- */
-function claimWorkspaceRoot(
-  registry: { readonly list: () => ReadonlyArray<unknown> } | undefined,
+interface WorkspaceEnvironmentResourceLike { readonly kind: string; readonly path: string }
+interface WorkspaceEnvironmentLike { readonly resources: ReadonlyArray<WorkspaceEnvironmentResourceLike> }
+interface WorkspaceLike { readonly defaultEnvironmentId: string }
+interface WorkspaceRegistryLike {
+  readonly list: () => ReadonlyArray<WorkspaceLike>
+  readonly environments?: {
+    readonly mainDirectory?: (id: string) => string
+    readonly get?: (id: string) => WorkspaceEnvironmentLike | undefined
+  }
+}
+
+/** 读取 DSH 0.4 工作区默认环境的主目录（仅走 environments.mainDirectory，不自行推断资源顺序）。 */
+function workspaceMainDirectory(
+  registry: WorkspaceRegistryLike | undefined,
+  workspace: WorkspaceLike | undefined,
 ): string | undefined {
-  if (registry === undefined) return undefined
-  if (currentWorkspaceRoot() !== undefined && !workspaceRootState.isFallback) return undefined
-  let existing: ReadonlyArray<unknown> = []
+  const envId = workspace?.defaultEnvironmentId
+  if (typeof envId !== 'string' || envId === '') return undefined
+  const envs = registry?.environments
+  if (typeof envs?.mainDirectory !== 'function') return undefined
+  try {
+    const dir = envs.mainDirectory(envId)
+    return typeof dir === 'string' && dir !== '' ? dir : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 按当前 workspaceRegistry 实时读取首个可用工作区的主目录。 */
+function liveWorkspaceMainDirectory(registry: WorkspaceRegistryLike | undefined): string | undefined {
+  if (typeof registry?.list !== 'function') return undefined
+  let existing: ReadonlyArray<WorkspaceLike> = []
   try {
     existing = registry.list()
   } catch {
-    existing = []
+    return undefined
   }
-  if (existing.length === 0) return undefined
-  const root = (existing[0] as { readonly path?: string }).path
-  if (typeof root !== 'string' || root === '') return undefined
-  registerWorkspaceRoot(root)
-  return currentWorkspaceRoot()
+  for (const workspace of existing) {
+    const dir = workspaceMainDirectory(registry, workspace)
+    if (dir !== undefined) return dir
+  }
+  return undefined
+}
+
+/** 校验目录是否为未被重指向的真实物理目录（对齐 DSH session-environment/src/directories.ts）。 */
+function isDirectPhysicalDirectory(target: string): boolean {
+  if (!path.isAbsolute(target)) return false
+  try {
+    const resolved = path.resolve(target)
+    const stat = fs.lstatSync(resolved)
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false
+    const real = fs.realpathSync.native(resolved)
+    if (process.platform !== 'win32') return real === resolved
+    if (real.toLowerCase() === resolved.toLowerCase()) return true
+    // Windows 8.3 短路径（如 CI 临时目录 RUNNER~1）不是重指向；逐层确认无符号链接/junction 且未跨卷或改层深。
+    const resolvedRoot = path.parse(resolved).root
+    const realRoot = path.parse(real).root
+    if (resolvedRoot.toLowerCase() !== realRoot.toLowerCase()) return false
+    const resolvedParts = resolved.slice(resolvedRoot.length).split(path.sep).filter(Boolean)
+    const realParts = real.slice(realRoot.length).split(path.sep).filter(Boolean)
+    if (resolvedParts.length !== realParts.length) return false
+    let current = resolved
+    while (current.length > resolvedRoot.length) {
+      if (fs.lstatSync(current).isSymbolicLink()) return false
+      const parent = path.dirname(current)
+      if (parent === current) break
+      current = parent
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 收集 DSH 0.4 所有已注册工作区默认环境中的全部本地目录资源（覆盖多目录工作区）。 */
+function workspaceDirectories(registry: WorkspaceRegistryLike | undefined, options?: { readonly physicalOnly?: boolean }): string[] {
+  if (typeof registry?.list !== 'function') return []
+  let workspaces: ReadonlyArray<WorkspaceLike> = []
+  try {
+    workspaces = registry.list()
+  } catch {
+    return []
+  }
+  const dirs = new Set<string>()
+  const accept = (dir: string): void => {
+    if (options?.physicalOnly && !isDirectPhysicalDirectory(dir)) return
+    dirs.add(dir)
+  }
+  for (const workspace of workspaces) {
+    const envId = workspace?.defaultEnvironmentId
+    if (typeof envId !== 'string' || envId === '') continue
+    const main = workspaceMainDirectory(registry, workspace)
+    if (main !== undefined) accept(main)
+    try {
+      const env = registry.environments?.get?.(envId)
+      if (env && Array.isArray(env.resources)) {
+        for (const resource of env.resources) {
+          if (resource?.kind === 'dir' && typeof resource.path === 'string' && resource.path !== '') {
+            accept(resource.path)
+          }
+        }
+      }
+    } catch { /* fall through */ }
+  }
+  return [...dirs]
+}
+
+/**
+ * 绑定实时工作区注册表（唯一来源是 workspaceRegistry —— 不缓存初始主目录）。
+ * 可重入：依赖后到时绑定实时引用并覆盖 headless cwd 兜底。
+ */
+function bindWorkspaceRegistry(
+  registry: WorkspaceRegistryLike | undefined,
+): WorkspaceRegistryLike | undefined {
+  if (registry === undefined) return undefined
+  if (workspaceRootState.registry !== undefined && workspaceRootState.registry !== registry) return undefined
+  if (workspaceRootState.registry === undefined && workspaceRootState.root !== undefined && !workspaceRootState.isFallback) return undefined
+  workspaceRootState.registry = registry
+  if (liveWorkspaceMainDirectory(registry) !== undefined) {
+    workspaceRootState.root = undefined
+    workspaceRootState.rawRoot = undefined
+    workspaceRootState.isFallback = false
+  }
+  return registry
 }
 
 /**
@@ -393,9 +529,22 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
     getGraphProvider: () => (typeof ctx.get === 'function' ? ctx.get('graphExtraction') as { current(): import('@webnovel/core').GraphModelProvider | undefined } | undefined : undefined)?.current(),
     autoPreference,
     workspaces: () => {
-      const registry = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') as { list(): readonly { path?: string }[] } | undefined : undefined
-      return [...(typeof registry?.list === 'function' ? registry.list() : []).flatMap(workspace => workspace.path ? [workspace.path] : []),
-        ...[...installedAgents.values()].filter(agent => isMainAgent(agent) && isWritingAgent(agent)).flatMap(agent => { const root = agentWorkspaceRoot(agent); return root ? [root] : [] })]
+      const registry = ctxGet<WorkspaceRegistryLike>(ctx, 'workspaceRegistry')
+      return [...new Set([
+        ...workspaceDirectories(registry, { physicalOnly: true }),
+        ...[...installedAgents.values()]
+          .filter(agent => isMainAgent(agent) && isWritingAgent(agent))
+          .flatMap(agent => {
+            const raw = sessionWorkspaceDirectory(agent)
+            if (typeof raw === 'string' && raw !== '') {
+              return isDirectPhysicalDirectory(raw) ? [canonicalizePath(raw)] : []
+            }
+            const rawFallback = workspaceRootState.registry !== undefined
+              ? liveWorkspaceMainDirectory(workspaceRootState.registry)
+              : workspaceRootState.rawRoot
+            return rawFallback && isDirectPhysicalDirectory(rawFallback) ? [canonicalizePath(rawFallback)] : []
+          }),
+      ])]
     },
     notify: (book, notice) => {
       const registry = typeof ctx.get === 'function' ? ctx.get('agents') as { get(id: string): AgentLike | undefined } | undefined : undefined
@@ -542,22 +691,24 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
   // workspace.zh.md 明言「持久化这一依赖不可用时插件保持 pending，而不是把这种不可用
   // 误当作空历史」）。
   step(ctx, 'webnovel:workspace-root', () => {
-    let claimed: string | undefined
+    let claimedFallback: string | undefined
+    let boundRegistry: WorkspaceRegistryLike | undefined
     const reg = withServices(ctx, ['workspaceRegistry'], (scope) => {
       step(scope, 'webnovel:workspace-generation', () => {
-        const generation = claimWorkspaceRoot(ctxGet(scope, 'workspaceRegistry'))
-        if (generation !== undefined) claimed = generation
-        return () => { releaseWorkspaceRoot(generation) }
+        const generation = bindWorkspaceRegistry(ctxGet(scope, 'workspaceRegistry'))
+        if (generation !== undefined) boundRegistry = generation
+        return () => { releaseWorkspaceRegistry(generation) }
       })
     })
-    if (!reg.reactive) claimed = claimWorkspaceRoot(ctxGet(ctx, 'workspaceRegistry'))
+    if (!reg.reactive) boundRegistry = bindWorkspaceRegistry(ctxGet(ctx, 'workspaceRegistry'))
     // headless 兜底：workspaceRegistry 只被 dsh-host-apiproxy / dsh-web-app 依赖,
     // 是 web profile 独有服务。headless 下它永不出现,inject 的 setup 永不执行,
     // 上面两条都认不到 —— 工作范围永远为空,状态注入返回空串被组装侧过滤,总览静默缺席
     // （2026-09-01 真机实证）。照 dsh 自己 launchEnvironmentOf 的形状退回进程默认。
-    if (currentWorkspaceRoot() === undefined) claimed = claimProcessCwd()
+    if (currentWorkspaceRoot() === undefined) claimedFallback = claimProcessCwd()
     return () => {
-      releaseWorkspaceRoot(claimed)
+      releaseWorkspaceRegistry(boundRegistry)
+      releaseWorkspaceRoot(claimedFallback)
       void reg.fiber?.dispose?.()
     }
   })
@@ -570,12 +721,26 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
     let open = true
     const subscriptions: Array<() => void> = []
     const attachments = new Map<string, Array<() => void | Promise<void>>>()
+    const turnManagedRoots = new Map<string, readonly string[]>()
+    const agentSessionKey = (agent: AgentLike): string => agent.session?.header?.id ?? agent.id
+    const captureTurnRoots = (agent: AgentLike): void => {
+      const live = workspaceDirectories(ctxGet<WorkspaceRegistryLike>(ctx, 'workspaceRegistry'))
+      turnManagedRoots.set(agentSessionKey(agent), live)
+    }
+    const offPreStep = host.on('agent/pre-step', (async (payload: { readonly agent?: AgentLike; readonly step?: number }, next: () => Promise<unknown>) => {
+      if (payload?.agent !== undefined && (payload.step === 1 || !turnManagedRoots.has(agentSessionKey(payload.agent)))) {
+        captureTurnRoots(payload.agent)
+      }
+      return next()
+    }) as never)
+    if (typeof offPreStep === 'function') subscriptions.push(offPreStep as () => void)
     const detachJobs = new Set<Promise<void>>()
-    const detachAgent = (agent: AgentLike): Promise<void> => {
+    const detachAgent = (agent: AgentLike, preserveTurnSnapshot = false): Promise<void> => {
       if (installedAgents.get(agent.id) !== agent) return Promise.resolve()
       installedAgents.delete(agent.id)
       installedModes.delete(agent.id)
       installedRoles.delete(agent.id)
+      if (!preserveTurnSnapshot) turnManagedRoots.delete(agentSessionKey(agent))
       const offs = [
         ...(agentToolOffs.get(agent.id) ?? []),
         ...(attachments.get(agent.id) ?? []),
@@ -597,7 +762,7 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
         ctx.logger.warn(`[webnovel-bundle] Agent 卸载失败（${agent.id}）：${err instanceof Error ? err.message : String(err)}`)
       })
       detachJobs.add(job)
-      void job.finally(() => detachJobs.delete(job))
+      void job.finally(() => { detachJobs.delete(job); void indexing.refresh() })
       return job
     }
     const installFor = (agent: AgentLike, disableWriting = false): void => {
@@ -613,7 +778,7 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
       const previousMode = installedModes.get(agentId)?.mode ?? 'plain'
       const nextMode = capability?.mode ?? 'plain'
       if (previous === agent && previousMode === nextMode && installedRoles.get(agentId) === role) return
-      if (previous !== undefined) void detachAgent(previous)
+      if (previous !== undefined) void detachAgent(previous, previous === agent)
       installedAgents.set(agentId, agent)
       installedModes.set(agentId, capability)
       installedRoles.set(agentId, role)
@@ -624,8 +789,7 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
       // D10：本 agent 会话所附工作区根（会话 cwd 优先，全局认领兜底）。
       const rootOf = (): string | undefined => agentWorkspaceRoot(agent)
       if (capability !== undefined && !isSubagent) {
-        const workspace = rootOf()
-        if (workspace) indexing.addWorkspace(workspace)
+        void indexing.refresh()
         // 主 Agent persona（轻适配：scoped shadow deployment:persona-prefix，不压 dsh 原生指引段）。
         // 每件挂载独立容错（运行时对齐批）：单件失败只 warn，不中断装机序列、不拖垮工具/门禁。
         try {
@@ -656,6 +820,8 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
         if (offWorker !== undefined) attached.push(offWorker)
       }
 
+      if (!turnManagedRoots.has(agentSessionKey(agent))) captureTurnRoots(agent)
+
       // 文件门禁（无论主 Agent 还是子 Agent 均挂载门禁，确保写入边界）
       const offGate = attachFileGateToAgent(agentCtx as unknown as { readonly on?: (event: string, listener: (...args: never[]) => unknown) => unknown }, {
         trustedNativeWrite: (exec) => nativeBridge?.allows(exec) === true,
@@ -670,9 +836,28 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
           return scanBooks(root).find((b) => inside(b.root, abs))?.root
         },
         workspaceRoot: rootOf,
-        managedWorkspaces: () => {
-          const registry = ctxGet<{ list(): readonly { path?: string }[] }>(ctx, 'workspaceRegistry')
-          return registry?.list().flatMap(workspace => workspace.path ? [workspace.path] : []) ?? []
+        managedWorkspaces: (exec) => {
+          const caller = (exec?.agent as AgentLike | undefined) ?? agent
+          const roots = new Set<string>(workspaceDirectories(ctxGet<WorkspaceRegistryLike>(ctx, 'workspaceRegistry')))
+          const add = (dir: string | undefined): void => {
+            if (typeof dir === 'string' && dir !== '') roots.add(dir)
+          }
+          add(agentWorkspaceRoot(caller))
+          for (const dir of turnManagedRoots.get(agentSessionKey(caller)) ?? []) add(dir)
+          const parentSession = caller.session?.header?.parentSession
+          if (typeof parentSession === 'string' && parentSession !== '') {
+            for (const dir of turnManagedRoots.get(parentSession) ?? []) add(dir)
+          }
+          const policy = agentCtxGet<{ resolve(input: { session?: unknown }): { readonly workspaceRoot?: string; readonly additionalWritableRoots?: readonly string[] } }>(caller, 'sandboxPolicy')
+            ?? ctxGet<{ resolve(input: { session?: unknown }): { readonly workspaceRoot?: string; readonly additionalWritableRoots?: readonly string[] } }>(ctx, 'sandboxPolicy')
+          if (typeof policy?.resolve === 'function') {
+            try {
+              const resolved = policy.resolve({ session: caller.session })
+              add(resolved.workspaceRoot)
+              for (const extra of resolved.additionalWritableRoots ?? []) add(extra)
+            } catch { /* 非法 session cwd 由 resolveTarget 拒写 */ }
+          }
+          return [...roots]
         },
         resolveTarget: async (target, exec) => {
           const caller = exec.agent as AgentLike | undefined
@@ -687,7 +872,11 @@ export function apply(ctx: Context, entry?: ReturnType<typeof Config> | Webnovel
           const resolved = await filesystem.resolve(target, {
             cwd, ...(exec.signal === undefined ? {} : { signal: exec.signal }),
           })
-          return isFullyQualifiedPath(resolved.displayPath) ? canonicalizePath(resolved.displayPath) : undefined
+          const processPathFn = (filesystem as { processPath?: (resolvedTarget: unknown) => string }).processPath
+          const candidate = typeof processPathFn === 'function'
+            ? processPathFn.call(filesystem, resolved)
+            : resolved.displayPath
+          return isFullyQualifiedPath(candidate) ? canonicalizePath(candidate) : undefined
         },
       })
       if (offGate === undefined) ctx.logger.warn(`[webnovel-bundle] 文件门禁未挂载（${agentId}）。`)

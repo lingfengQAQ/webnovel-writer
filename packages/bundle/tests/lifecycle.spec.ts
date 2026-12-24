@@ -51,6 +51,34 @@ function makeAgentsRegistry(items: Array<{ readonly id: string; readonly ctx: un
   }
 }
 
+/** DSH 0.4 工作区注册表桩：通过 defaultEnvironmentId 与 environments 读取目录。 */
+function makeWorkspaceRegistry(...groups: ReadonlyArray<string | readonly string[]>) {
+  const entries = groups.map((group, index) => {
+    const dirs = typeof group === 'string' ? [group] : [...group]
+    const id = `env-${index + 1}`
+    return {
+      workspace: { defaultEnvironmentId: id },
+      id,
+      resources: dirs.map(dir => ({ kind: 'dir' as const, path: dir })),
+    }
+  })
+  const byId = new Map(entries.map(entry => [entry.id, entry]))
+  return {
+    list: () => entries.map(entry => entry.workspace),
+    environments: {
+      mainDirectory: (id: string) => {
+        const found = byId.get(id)
+        if (!found || found.resources.length === 0) throw new Error(`unknown env: ${id}`)
+        return found.resources[0]!.path
+      },
+      get: (id: string) => {
+        const found = byId.get(id)
+        return found ? { id: found.id, resources: found.resources } : undefined
+      },
+    },
+  }
+}
+
 function makeAgentCtx(sink: unknown[], released: string[] = [], injected: string[] = [], extraServices: Record<string, unknown> = {}): FakeAgentCtx {
   const self: FakeAgentCtx = {
     systemPrompt: {
@@ -140,8 +168,124 @@ describe('B6 依赖反应性(inject 持续契约,非 apply 时刻快照)', () =>
     expect(decl, 'workspaceRegistry 应经 ctx.inject 声明').toBeDefined()
 
     // 依赖后到:cordis 会重跑 setup,registry 的值应盖过 headless 兜底的进程 cwd
-    decl!.run({ workspaceRegistry: { list: () => [{ path: ws }] } })
+    decl!.run({ workspaceRegistry: makeWorkspaceRegistry(ws) })
     expect(currentWorkspaceRoot()).toBe(ws)
+  })
+
+  it('DSH 0.4 多目录工作区：动态主目录、轮内移除附加/嵌套目录保护与 apply_patch 门禁', async () => {
+    const mainWs = makeWorkspace()
+    const extraWs = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-extra-dir-'))
+    roots.push(extraWs)
+    const nestedWs = path.join(mainWs, 'nested-workspace')
+    fs.mkdirSync(nestedWs, { recursive: true })
+    const extraRef = path.join(extraWs, '书房', '参考书', '样本.md')
+    const extraPrivate = path.join(extraWs, '书房', '参考书', 'ref-1', '.analysis', 'manifest.json')
+    const nestedRef = path.join(nestedWs, '书房', '参考书', '嵌套样本.md')
+    fs.mkdirSync(path.dirname(extraPrivate), { recursive: true })
+    fs.mkdirSync(path.dirname(nestedRef), { recursive: true })
+    let dirs = [mainWs, extraWs, nestedWs]
+    let listed = [{ defaultEnvironmentId: 'env-1' }]
+    const dynamicRegistry = {
+      list: () => listed,
+      environments: {
+        mainDirectory: (id: string) => {
+          if (id !== 'env-1' || dirs.length === 0) throw new Error(`unknown env: ${id}`)
+          return dirs[0]!
+        },
+        get: (id: string) => (id === 'env-1' ? { id, resources: dirs.map(dir => ({ kind: 'dir' as const, path: dir })) } : undefined),
+      },
+    }
+    let preExecuteListener: ((exec: unknown, next: () => Promise<unknown>) => Promise<unknown>) | undefined
+    const grantedExtraRoots = [extraWs]
+    let writingEnabled = true
+    const dynamicPresets = {
+      serviceFor: (_agent: unknown, key: string) => (writingEnabled && key === 'webnovelWriting' ? { mode: 'writing' as const } : undefined),
+    }
+    let resolveOverride: ((target: string) => { displayPath: string; physicalPath: string }) | undefined
+    const services: Record<string, unknown> = {
+      agentPresets: dynamicPresets,
+      fs: {
+        resolve: async (target: string) => resolveOverride ? resolveOverride(target) : { displayPath: target, physicalPath: target },
+        processPath: (resolved: { physicalPath?: string; displayPath: string }) => resolved.physicalPath ?? resolved.displayPath,
+      },
+      workingDirectory: { ensure: async () => mainWs },
+      sandboxPolicy: { resolve: () => ({ mode: 'workspace-write', workspaceRoot: mainWs, additionalWritableRoots: grantedExtraRoots }) },
+    }
+    const agentCtx = {
+      systemPrompt: { context: () => () => {}, section: () => () => {} },
+      inject: () => ({ dispose: () => Promise.resolve() }),
+      on: (event: string, listener: (exec: unknown, next: () => Promise<unknown>) => Promise<unknown>) => {
+        if (event === 'tools/pre-execute') preExecuteListener = listener
+        return () => {}
+      },
+      get: (name: string) => services[name],
+    }
+    const agent = { id: 'sess-multi', session: { header: { id: 'sess-multi', cwd: mainWs } }, ctx: agentCtx }
+    const agents = makeAgentsRegistry([agent])
+    services['agents'] = agents
+    const { host, effects, listeners } = makeHost({
+      ready: {
+        workspaceRegistry: dynamicRegistry,
+        agents,
+      },
+    })
+    apply(host as never)
+    expect(currentWorkspaceRoot()).toBe(mainWs)
+    // 模拟 step=1 捕获当前轮目录快照
+    for (const listener of listeners.get('agent/pre-step') ?? []) {
+      await (listener as (payload: unknown, next: () => Promise<unknown>) => Promise<unknown>)({ agent, step: 1 }, async () => undefined)
+    }
+    expect(preExecuteListener).toBeDefined()
+
+    // 轮内移除 extraWs 与 nestedWs 后，当前轮的 read/write/apply_patch 仍保持拒绝
+    dirs = [mainWs]
+    // 即使在同轮内停用并重新挂载写作能力，也不得清掉当前轮快照导致嵌套目录失守
+    writingEnabled = false
+    for (const listener of listeners.get('agent-preset/selected') ?? []) {
+      (listener as (sessionId: string) => void)('sess-multi')
+    }
+    writingEnabled = true
+    for (const listener of listeners.get('agent-preset/selected') ?? []) {
+      (listener as (sessionId: string) => void)('sess-multi')
+    }
+    const readPrivateAfterRemoval = await preExecuteListener!(
+      { name: 'read', arguments: { file_path: extraPrivate }, agent },
+      async () => ({ kind: 'allow' }),
+    )
+    expect(readPrivateAfterRemoval).toMatchObject({ kind: 'deny', reason: expect.stringContaining('受管原文与机器状态') })
+    const writeExtraAfterRemoval = await preExecuteListener!(
+      { name: 'write', arguments: { file_path: extraRef, content: 'overwrite' }, agent },
+      async () => ({ kind: 'allow' }),
+    )
+    expect(writeExtraAfterRemoval).toMatchObject({ kind: 'deny', reason: expect.stringContaining('参考库由拆书工具维护') })
+    const writeNestedAfterRemoval = await preExecuteListener!(
+      { name: 'write', arguments: { file_path: nestedRef, content: 'overwrite' }, agent },
+      async () => ({ kind: 'allow' }),
+    )
+    expect(writeNestedAfterRemoval).toMatchObject({ kind: 'deny', reason: expect.stringContaining('参考库由拆书工具维护') })
+    const patchExtra = await preExecuteListener!(
+      { name: 'apply_patch', arguments: { input: `*** Begin Patch\n*** Add File: ${extraRef}\n+x\n*** End Patch` }, agent },
+      async () => ({ kind: 'allow' }),
+    )
+    expect(patchExtra).toMatchObject({ kind: 'deny', reason: expect.stringContaining('参考库由拆书工具维护') })
+    // resolveTarget 须优先取 filesystem.processPath（避免 POSIX 链接+.. 回溯下 displayPath 指向假目标绕过门禁）
+    resolveOverride = () => ({ displayPath: path.join(mainWs, 'harmless.md'), physicalPath: extraRef })
+    const viaProcessPath = await preExecuteListener!(
+      { name: 'write', arguments: { file_path: 'link/../样本.md', content: 'escape' }, agent },
+      async () => ({ kind: 'allow' }),
+    )
+    expect(viaProcessPath).toMatchObject({ kind: 'deny', reason: expect.stringContaining('参考库由拆书工具维护') })
+    resolveOverride = undefined
+
+    // 重排与删除工作区时，currentWorkspaceRoot 动态反映最新主目录而非缓存旧值
+    dirs = [extraWs, mainWs]
+    expect(currentWorkspaceRoot()).toBe(extraWs)
+    listed = []
+    expect(currentWorkspaceRoot()).toBeUndefined()
+
+    for (const e of [...effects].reverse()) {
+      for (const d of [...e.disposers].reverse()) d()
+    }
   })
 
   it('tools 后到也能注册工具(注册随 agent 装机,反应式声明照旧,不因 apply 时刻缺席而永久放弃)', () => {
@@ -181,7 +325,7 @@ describe('B3 多步装机走 effect(中途失败逆序回滚)', () => {
     services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
-        workspaceRegistry: { list: () => [{ path: ws }] },
+        workspaceRegistry: makeWorkspaceRegistry(ws),
         agents,
         tools: { register: () => {} },
       },
@@ -205,7 +349,7 @@ describe('B3 多步装机走 effect(中途失败逆序回滚)', () => {
     services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
-        workspaceRegistry: { list: () => [{ path: ws }] },
+        workspaceRegistry: makeWorkspaceRegistry(ws),
         agents,
         tools: { register: () => {} },
       },
@@ -239,7 +383,7 @@ describe('B4 汇合测试(手册 §13:加载A→卸载A→加载B→卸载B→�
     services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
-        workspaceRegistry: { list: () => [{ path: ws }] },
+        workspaceRegistry: makeWorkspaceRegistry(ws),
         agents,
         tools: { register: (t: { name: string }) => { toolNames.push(t.name) } },
       },
@@ -377,7 +521,7 @@ describe('B2 per-agent 注册随卸载交回(persona / status / 门禁)', () => 
 
     const { host, effects } = makeHost({
       ready: {
-        workspaceRegistry: { list: () => [{ path: ws }] },
+        workspaceRegistry: makeWorkspaceRegistry(ws),
         agents,
       },
     })
@@ -403,7 +547,7 @@ describe('B5 工作范围状态随 fiber 生命周期(不是模块级泄漏)', (
     services['agents'] = agents
     const { host, effects } = makeHost({
       ready: {
-        workspaceRegistry: { list: () => [{ path: wsA }] },
+        workspaceRegistry: makeWorkspaceRegistry(wsA),
         agents,
       },
     })
@@ -428,7 +572,7 @@ describe('B5 工作范围状态随 fiber 生命周期(不是模块级泄漏)', (
     servicesA['agents'] = agentsA
     const a = makeHost({
       ready: {
-        workspaceRegistry: { list: () => [{ path: wsA }] },
+        workspaceRegistry: makeWorkspaceRegistry(wsA),
         agents: agentsA,
       },
     })
@@ -443,7 +587,7 @@ describe('B5 工作范围状态随 fiber 生命周期(不是模块级泄漏)', (
     servicesB['agents'] = agentsB
     const b = makeHost({
       ready: {
-        workspaceRegistry: { list: () => [{ path: wsB }] },
+        workspaceRegistry: makeWorkspaceRegistry(wsB),
         agents: agentsB,
       },
     })

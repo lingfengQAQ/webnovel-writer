@@ -530,7 +530,7 @@ function renderHome(ctx, groups, guides) {
   <div class="section-inner">
     <h2 id="update-title">${esc(ctx.version)} 更新</h2>
     <div class="feature-grid feature-main">
-      <article class="feature"><h3>DSH 0.3.0-rc.1 原生适配</h3><p>全面适配 DSH 0.3.0-rc.1、Cordis 4.2 与 React 19，剔除旧 0.2.x 兼容层并同步写作预设。</p></article>
+      <article class="feature"><h3>DSH 0.4.0-alpha.1 原生适配</h3><p>全面适配 DSH 0.4.0-alpha.1、多目录工作区环境与 Cordis <code>:</code> 关联服务键名，剔除旧 0.3.x 兼容层并同步写作预设。</p></article>
       <article class="feature"><h3>定稿与送审防护</h3><p>定稿章严格封存，旧备选稿送审前先验版本并显式确认，吃书补偿保全来源草稿与字数。</p></article>
       <article class="feature"><h3>可选 PTC 委派与写入</h3><p>提供可选 <code>/ptc</code> 入口支持受控写作委派与受信设计写入，默认配置不受影响。</p></article>
     </div>

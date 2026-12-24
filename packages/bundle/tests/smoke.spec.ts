@@ -68,7 +68,13 @@ describe('包冒烟', () => {
       logger: { info: () => {}, warn: () => {} },
       get: (n: string) => {
         if (n === 'workspaceRegistry') {
-          return { list: () => [{ path: ws }] }
+          return {
+            list: () => [{ defaultEnvironmentId: 'env-smoke' }],
+            environments: {
+              mainDirectory: (id: string) => (id === 'env-smoke' ? ws : ''),
+              get: (id: string) => (id === 'env-smoke' ? { resources: [{ kind: 'dir', path: ws }] } : undefined),
+            },
+          }
         }
         if (n === 'agents') return agents
         return undefined

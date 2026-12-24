@@ -186,7 +186,7 @@ export class WorkflowObserver {
       if (call?.background && message.isError !== true) {
         let result = recordOf(data.meta)
         // Read-only data retention for historical author session logs: older logs may carry a single JSON
-        // content block or a pre-0.3.0 `subagentId` field; live DSH 0.3.0-rc.1 activations always emit `name`.
+        // content block or a pre-0.3.0 `subagentId` field; live DSH 0.4 activations always emit `name`.
         if (data.meta === undefined && Array.isArray(message.content) && message.content.length === 1 && recordOf(message.content[0]).type === 'text') {
           try { result = recordOf(JSON.parse(String(recordOf(message.content[0]).text))) } catch { /* ordinary result handling */ }
         }
