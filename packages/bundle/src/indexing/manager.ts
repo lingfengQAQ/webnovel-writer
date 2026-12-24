@@ -54,15 +54,22 @@ export class BookIndexManager {
   private readonly offCommit: () => void
   private closing = false
   private refreshing: Promise<void> | undefined
+  private refreshAgain = false
 
   constructor(private readonly options: IndexManagerOptions) {
-    this.graphs = new GraphIndexManager(options.getGraphProvider ?? (() => undefined))
-    this.interval = setInterval(() => { void this.refresh() }, options.pollMs ?? 5000)
+    this.graphs = new GraphIndexManager(
+      options.getGraphProvider ?? (() => undefined),
+      workspace => this.isWorkspaceAllowed(workspace),
+    )
+    this.interval = setInterval(() => { void this.refresh({ fromPoll: true }) }, options.pollMs ?? 5000)
     this.interval.unref()
     this.offCommit = onBookCommit(event => {
       const record = this.books.get(canonicalizePath(event.bookRoot))
-      if (record) void this.probe(record, event.sessionId)
-      else void this.refresh()
+      if (record) {
+        if (this.isTracked(record)) void this.probe(record, event.sessionId)
+      } else {
+        void this.refresh()
+      }
       void this.graphs.refresh()
     })
   }
@@ -92,43 +99,111 @@ export class BookIndexManager {
     void this.refresh()
   }
 
-  private track(book: IndexBook): TrackedBook {
-    this.graphs.track(book)
+  private currentConfiguredRoots(): Set<string> | undefined {
+    if (typeof this.options.workspaces !== 'function') return undefined
+    let configured: readonly string[] = []
+    try { configured = this.options.workspaces() ?? [] } catch { /* Services can be between lifecycle generations. */ }
+    return new Set([...this.workspaces, ...configured].filter(Boolean).map(canonicalizePath))
+  }
+
+  private isWorkspaceAllowed(workspace: string): boolean {
+    const configuredRoots = this.currentConfiguredRoots()
+    return configuredRoots === undefined || configuredRoots.has(workspace)
+  }
+
+  private isTracked(record: TrackedBook): boolean {
+    if (this.closing || this.books.get(record.book.root) !== record) return false
+    if (!this.isWorkspaceAllowed(record.book.workspace)) {
+      this.untrack(record.book.root)
+      return false
+    }
+    return true
+  }
+
+  private reconcileConfiguredWorkspaces(): Set<string> | undefined {
+    const configuredRoots = this.currentConfiguredRoots()
+    if (configuredRoots === undefined) return undefined
+    for (const [bookRoot, record] of [...this.books.entries()]) {
+      // 使用 track 时固化的 workspace 键，避免目录被重指向后重新规范化而漏掉核销。
+      if (!configuredRoots.has(record.book.workspace)) this.untrack(bookRoot)
+    }
+    this.graphs.reconcileWorkspaces(configuredRoots)
+    return configuredRoots
+  }
+
+  private track(book: IndexBook): TrackedBook | undefined {
     const root = canonicalizePath(book.root)
+    const ws = canonicalizePath(book.workspace)
+    if (!this.isWorkspaceAllowed(ws)) return undefined
+    const normalized: IndexBook = { ...book, root, workspace: ws }
+    this.graphs.track(normalized)
     let record = this.books.get(root)
     if (!record) {
-      record = { book: { ...book, root }, watchers: [], watched: false, providerSeen: false, reschedules: 0, delivering: false }
+      record = { book: normalized, watchers: [], watched: false, providerSeen: false, reschedules: 0, delivering: false }
       this.books.set(root, record)
-    } else record.book = { ...book, root }
+    } else {
+      record.book = normalized
+    }
     return record
   }
 
-  async refresh(): Promise<void> {
+  private untrack(bookRoot: string): void {
+    const key = this.books.has(bookRoot) ? bookRoot : canonicalizePath(bookRoot)
+    const record = this.books.get(key)
+    if (record) {
+      if (record.timer) { clearTimeout(record.timer); record.timer = undefined }
+      for (const watcher of record.watchers.splice(0)) watcher.close()
+      record.watched = false
+      record.active?.controller.abort()
+      this.books.delete(key)
+    }
+    this.graphs.untrack(bookRoot)
+    if (key !== bookRoot) this.graphs.untrack(key)
+  }
+
+  async refresh(options?: { readonly fromPoll?: boolean }): Promise<void> {
     if (this.closing) return
-    if (this.refreshing) return this.refreshing
-    const running = (async () => {
-      let configured: readonly string[] = []
-      try { configured = this.options.workspaces?.() ?? [] } catch { /* Services can be between lifecycle generations. */ }
-      const roots = new Set([...this.workspaces, ...configured].filter(Boolean).map(canonicalizePath))
-      for (const workspace of roots) {
-        for (const book of scanBooks(workspace)) {
-          if (book.bookId) this.track({ ...book, bookId: book.bookId, workspace })
-        }
+    // 立即同步核销已移出的工作区，防止首轮刷新等待 Git HEAD 期间旧计时器或任务继续启动。
+    this.reconcileConfiguredWorkspaces()
+    if (this.refreshing) {
+      if (options?.fromPoll) return
+      this.refreshAgain = true
+      await this.refreshing
+      if (this.refreshAgain && !this.closing) return this.refresh()
+      return
+    }
+    do {
+      this.refreshAgain = false
+      const running = this.runRefresh()
+      this.refreshing = running
+      try { await running } finally { if (this.refreshing === running) this.refreshing = undefined }
+    } while (this.refreshAgain && !this.closing)
+  }
+
+  private async runRefresh(): Promise<void> {
+    if (this.closing) return
+    const configuredRoots = this.reconcileConfiguredWorkspaces()
+    const roots = configuredRoots ?? new Set([...this.workspaces].filter(Boolean).map(canonicalizePath))
+    for (const workspace of roots) {
+      if (this.closing || !this.isWorkspaceAllowed(workspace)) continue
+      for (const book of scanBooks(workspace)) {
+        if (book.bookId) this.track({ ...book, bookId: book.bookId, workspace })
       }
-      await Promise.allSettled([...this.books.values()].map(record => this.probe(record)))
-      await this.graphs.refresh()
-    })()
-    this.refreshing = running
-    try { await running } finally { this.refreshing = undefined }
+    }
+    await Promise.allSettled([...this.books.values()].map(record => this.probe(record)))
+    if (!this.closing) await this.graphs.refresh()
   }
 
   private async watch(record: TrackedBook): Promise<void> {
-    if (record.watched || this.closing) return
+    if (record.watched || !this.isTracked(record)) return
     record.watched = true
-    for (const directory of await bookGitWatchPaths(record.book.root)) {
-      if (this.closing) return
+    const dirs = await bookGitWatchPaths(record.book.root)
+    if (!this.isTracked(record)) { record.watched = false; return }
+    for (const directory of dirs) {
+      if (!this.isTracked(record)) return
       try {
         const watcher = fs.watch(directory, { recursive: directory.endsWith('refs'), persistent: false }, (_event, filename) => {
+          if (!this.isTracked(record)) { watcher.close(); return }
           const name = filename?.toString().replaceAll('\\', '/')
           if (directory.endsWith('refs') || !name || /^(HEAD|packed-refs|refs)(\/|$)/.test(name)) {
             this.scheduleProbe(record)
@@ -141,7 +216,7 @@ export class BookIndexManager {
   }
 
   private scheduleProbe(record: TrackedBook): void {
-    if (this.closing || record.timer) return
+    if (!this.isTracked(record) || record.timer) return
     record.timer = setTimeout(() => { record.timer = undefined; void this.probe(record) }, this.options.debounceMs ?? 250)
     record.timer.unref()
   }
@@ -168,17 +243,19 @@ export class BookIndexManager {
   }
 
   private async probe(record: TrackedBook, sessionId?: string): Promise<void> {
-    if (this.closing || !this.hasIdentity(record)) return
+    if (!this.isTracked(record) || !this.hasIdentity(record)) return
     if (record.probing) return record.probing
     const running = (async () => {
       try {
         await this.syncAutoPreference(record.book.root)
+        if (!this.isTracked(record)) return
         let state = readIndexState(record.book.root)
         const auto = this.effectiveAuto(state)
         if (record.active && (state.paused || state.generation !== record.active.generation)) record.active.controller.abort()
         await this.deliver(record)
-        if (!auto && !resumable(state)) return
+        if (!this.isTracked(record) || (!auto && !resumable(state))) return
         await this.watch(record)
+        if (!this.isTracked(record)) return
         let provider: EmbeddingProvider | undefined
         try { provider = this.provider() } catch { /* Configuration is reported by the worker. */ }
         const revision = embeddingRevision(provider)
@@ -191,19 +268,23 @@ export class BookIndexManager {
         record.providerSeen = true
         record.lastProvider = provider
         const head = await bookHead(record.book.root)
-        if (this.closing || !this.hasIdentity(record) || state.paused) return
+        if (!this.isTracked(record) || !this.hasIdentity(record) || state.paused) return
         const changedHead = head !== state.head
         if (auto && (changedHead || state.phase === 'disabled' || revision !== state.targetRevision || changedProvider || changedScene)) {
           if (changedHead && state.phase === 'ready' && revision === state.targetRevision && !changedProvider && !changedScene
             && !await finalizedChanged(record.book.root, state.indexedHead, head)) {
+            if (!this.isTracked(record)) return
             await changeIndexState(record.book.root, latest => {
+              if (!this.isTracked(record)) return latest
               this.requireIdentity(record)
               return latest.generation === state.generation ? { ...latest, head, indexedHead: head, updatedAt: Date.now() } : latest
             }, this.stateWriteOptions())
           } else {
+            if (!this.isTracked(record)) return
             state = await this.enqueue(record, head, revision, sessionId, sceneRevision)
           }
         }
+        if (!this.isTracked(record)) return
         state = readIndexState(record.book.root)
         // Cache recovery queues its own new generation even when HEAD and model
         // are unchanged. Disabled/paused recoveries remain non-resumable.
@@ -211,7 +292,7 @@ export class BookIndexManager {
         record.localError = undefined
       } catch (error) {
         record.localError = indexFailure(error)
-        this.scheduleProbe(record)
+        if (this.isTracked(record)) this.scheduleProbe(record)
       }
     })()
     record.probing = running
@@ -221,6 +302,7 @@ export class BookIndexManager {
   private async enqueue(record: TrackedBook, head: string | undefined, revision: string | undefined, sessionId?: string, sceneRevision?: string): Promise<IndexSyncState> {
     record.reschedules = 0
     const next = await changeIndexState(record.book.root, state => {
+      if (!this.isTracked(record)) return state
       this.requireIdentity(record)
       const auto = this.effectiveAuto(state)
       if (!auto || state.paused || state.head === head && state.targetRevision === revision && state.sceneRevision === sceneRevision && resumable(state)) return state
@@ -232,13 +314,13 @@ export class BookIndexManager {
   }
 
   private scheduleRun(record: TrackedBook, delay = this.options.debounceMs ?? 250): void {
-    if (this.closing || record.active || record.timer || record.controls || !this.hasIdentity(record)) return
+    if (!this.isTracked(record) || record.active || record.timer || record.controls || !this.hasIdentity(record)) return
     record.timer = setTimeout(() => { record.timer = undefined; void this.run(record) }, delay)
     record.timer.unref()
   }
 
   private async run(record: TrackedBook): Promise<void> {
-    if (this.closing || record.active || record.controls || !this.hasIdentity(record)) return
+    if (!this.isTracked(record) || record.active || record.controls || !this.hasIdentity(record)) return
     const activeCount = [...this.books.values()].filter(item => item.active).length
     if (activeCount >= (this.options.maxConcurrent ?? 2)) { this.scheduleRun(record, 500); return }
     let state: IndexSyncState
@@ -248,11 +330,21 @@ export class BookIndexManager {
     const generation = state.generation
     const promise = (async () => {
       const result = await syncFinalizedIndex(record.book.root, {
-        getProvider: () => { this.requireIdentity(record); return this.provider() }, generation, signal: controller.signal, retry: this.options.retry,
-        ...(this.options.getSceneProvider ? { getSceneProvider: () => { this.requireIdentity(record); return this.options.getSceneProvider?.() } } : {}),
+        getProvider: () => {
+          if (!this.isTracked(record)) throw new Error('书仓已移出当前工作范围，已取消索引操作')
+          this.requireIdentity(record)
+          return this.provider()
+        }, generation, signal: controller.signal, retry: this.options.retry,
+        ...(this.options.getSceneProvider ? {
+          getSceneProvider: () => {
+            if (!this.isTracked(record)) throw new Error('书仓已移出当前工作范围，已取消索引操作')
+            this.requireIdentity(record)
+            return this.options.getSceneProvider?.()
+          },
+        } : {}),
       })
       if (result.ok) record.localError = undefined
-      if (!result.ok && !this.closing) {
+      if (!result.ok && this.isTracked(record)) {
         if (result.failure.code === 'index-busy' || result.failure.code === 'book-busy') {
           // Another instance can finish the same persisted generation for us.
           record.localError = result.failure
@@ -263,10 +355,10 @@ export class BookIndexManager {
           await this.fail(record, generation, result.failure)
         }
       }
-      await this.deliver(record)
+      if (this.isTracked(record)) await this.deliver(record)
     })().catch(error => { record.localError = indexFailure(error) }).finally(() => {
       record.active = undefined
-      if (!this.closing) {
+      if (this.isTracked(record)) {
         try { if (resumable(readIndexState(record.book.root))) this.scheduleRun(record, 1000) } catch { /* State error remains visible. */ }
       }
     })
@@ -297,16 +389,17 @@ export class BookIndexManager {
 
   async status(book: IndexBook): Promise<IndexView> {
     const record = this.track(book)
-    if (this.hasIdentity(record)) {
-      await this.syncAutoPreference(record.book.root)
-      void this.probe(record)
+    const root = record ? record.book.root : canonicalizePath(book.root)
+    if (record && this.hasIdentity(record)) {
+      await this.syncAutoPreference(root)
+      if (this.isTracked(record)) void this.probe(record)
     }
     let state: IndexSyncState
-    try { state = readIndexState(record.book.root) } catch (error) { state = { ...emptyIndexState(), phase: 'failed', lastError: indexFailure(error) } }
+    try { state = readIndexState(root) } catch (error) { state = { ...emptyIndexState(), phase: 'failed', lastError: indexFailure(error) } }
     let providerConfigured = false
     try { providerConfigured = !!this.provider() } catch { /* Shown as configuration unavailable. */ }
-    return { ...state, auto: this.effectiveAuto(state), ...(record.localError && !state.lastError ? { lastError: record.localError } : {}),
-      ...(record.identityError ? { phase: 'failed', lastError: record.identityError } as const : {}),
+    return { ...state, auto: this.effectiveAuto(state), ...(record?.localError && !state.lastError ? { lastError: record.localError } : {}),
+      ...(record?.identityError ? { phase: 'failed', lastError: record.identityError } as const : {}),
       bookId: book.bookId, bookName: book.name, providerConfigured, sceneConfigured: this.sceneConfigured() }
   }
 
@@ -316,6 +409,7 @@ export class BookIndexManager {
     if (!['enable', 'disable', 'update', 'pause', 'resume', 'retry', 'rebuild', 'rescan-scenes'].includes(action)) throw new Error('未知索引操作')
     if (this.closing) throw new Error('索引服务正在关闭，请稍后重试')
     const record = this.track(book)
+    if (!record) throw new Error('书仓已移出当前工作范围，已取消索引操作')
     this.requireIdentity(record)
     const operation = (record.controls ?? Promise.resolve()).then(() => this.applyControl(record, action, sessionId, chapter))
     const settled = operation.then(() => {}, () => {})
@@ -324,31 +418,43 @@ export class BookIndexManager {
     finally {
       if (record.controls === settled) {
         record.controls = undefined
-        try { if (resumable(readIndexState(record.book.root))) this.scheduleRun(record) } catch { /* Reported by the control. */ }
+        if (this.isTracked(record)) {
+          try { if (resumable(readIndexState(record.book.root))) this.scheduleRun(record) } catch { /* Reported by the control. */ }
+        }
       }
     }
   }
 
   private async applyControl(record: TrackedBook, action: IndexAction, sessionId: string, chapter?: number): Promise<IndexView> {
-    if (this.closing) throw new Error('索引服务正在关闭，请稍后重试')
+    const assertActive = (): void => {
+      if (this.closing) throw new Error('索引服务正在关闭，请稍后重试')
+      if (!this.isTracked(record)) throw new Error('书仓已移出当前工作范围，已取消索引操作')
+    }
+    assertActive()
     this.requireIdentity(record)
     await this.syncAutoPreference(record.book.root)
+    assertActive()
     if (record.timer) { clearTimeout(record.timer); record.timer = undefined }
     record.active?.controller.abort()
     // Abort first; wait until its short source snapshot/book lock has been released.
     await record.active?.promise
+    assertActive()
     this.requireIdentity(record)
     if (record.timer) { clearTimeout(record.timer); record.timer = undefined }
     if (action === 'rescan-scenes') {
       if (!this.sceneConfigured()) throw new Error('请先启用并配置场景识别模型')
       await forgetSceneBoundaries(record.book.root, chapter)
+      assertActive()
     }
     if (action === 'enable') await this.options.autoPreference?.set(true)
     if (action === 'disable') await this.options.autoPreference?.set(false)
+    assertActive()
     const head = action === 'pause' || action === 'disable' ? readIndexState(record.book.root).head : await bookHead(record.book.root)
+    assertActive()
     let revision: string | undefined
     try { revision = embeddingRevision(this.provider()) } catch { /* Worker reports the invalid configuration. */ }
     await changeIndexState(record.book.root, state => {
+      assertActive()
       this.requireIdentity(record)
       const auto = action === 'enable' ? true : action === 'disable' ? false : this.effectiveAuto(state)
       const base = { ...state, auto, generation: state.generation + 1, recipientSession: sessionId, updatedAt: Date.now(), retryAt: undefined, notice: undefined, lastError: undefined }
@@ -357,9 +463,14 @@ export class BookIndexManager {
       return { ...base, sceneRevision: this.options.getSceneProvider?.()?.metadata.revision, auto, paused: false, phase: 'queued', head, targetRevision: revision,
         rebuild: action === 'rebuild' || state.rebuild, generated: 0, failed: 0 }
     }, this.stateWriteOptions())
+    assertActive()
     record.localError = undefined
     record.reschedules = 0
-    if (action !== 'disable' && action !== 'pause') { await this.watch(record); this.scheduleRun(record) }
+    if (action !== 'disable' && action !== 'pause') {
+      await this.watch(record)
+      assertActive()
+      this.scheduleRun(record)
+    }
     return this.status(record.book)
   }
 

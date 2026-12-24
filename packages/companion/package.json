@@ -1,6 +1,6 @@
 {
   "name": "@linfengqaqtat/dsh-scriptor-companion",
-  "version": "8.4.6",
+  "version": "8.4.7",
   "homepage": "https://lingfengqaq.github.io/webnovel-writer/",
   "description": "鲸鱼娘桌宠：DSH 窗口内的写作陪伴",
   "type": "module",
@@ -39,18 +39,18 @@
     "pack-check": "node scripts/pack-check.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/cordis": ">=4.2.2-alpha.3 <5.0.0-0",
     "react": "^19.0.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.0",
-    "@deepseek-ai/dsh-api-session-controller": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-layout": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-session": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3",
+    "@deepseek-ai/dsh-api-session-controller": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-connection": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-layout": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-session": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-settings": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-alpha.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-alpha.1",
     "@types/react": "19.3.2",
     "@types/node": "^22.0.0",
     "react": "19.3.1",
@@ -59,7 +59,7 @@
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.4.0-alpha.1 <0.5.0-0"
   },
   "license": "GPL-3.0-only",
   "publishConfig": {

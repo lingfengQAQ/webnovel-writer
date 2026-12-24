@@ -2,44 +2,44 @@
   "schemaVersion": 1,
   "repository": "https://github.com/deepseek-ai/deepseek-harness",
   "source": {
-    "tag": "dsh-v0.3.0-rc.1",
-    "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
-    "version": "0.3.0-rc.1",
+    "tag": "dsh-v0.4.0-alpha.1",
+    "commit": "e018ed8b99eca2bef24dcd5299146e4e9ab002c4",
+    "version": "0.4.0-alpha.1",
     "sessionFormat": 4,
-    "publishedAt": "2026-12-12T12:06:13Z"
+    "publishedAt": "2026-12-23T13:50:08Z"
   },
   "validationSources": [
     {
-      "tag": "dsh-v0.3.0-rc.1",
-      "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
-      "version": "0.3.0-rc.1",
+      "tag": "dsh-v0.4.0-alpha.1",
+      "commit": "e018ed8b99eca2bef24dcd5299146e4e9ab002c4",
+      "version": "0.4.0-alpha.1",
       "sessionFormat": 4,
       "packageManager": "pnpm@11.28.5"
     }
   ],
   "registry": {
-    "version": "0.3.0-rc.1",
+    "version": "0.4.0-alpha.1",
     "sessionFormat": 4,
-    "checkedAt": "2026-12-14",
+    "checkedAt": "2026-12-24",
     "sourceVersionPublished": true,
-    "sourceDistTag": "latest",
+    "sourceDistTag": "alpha",
     "distTags": {
-      "latest": "0.3.0-rc.1",
-      "next": "0.3.0-rc.1",
-      "alpha": "0.3.0-alpha.1"
+      "latest": "0.3.0-rc.4",
+      "next": "0.3.0-rc.5",
+      "alpha": "0.4.0-alpha.1"
     }
   },
   "compatibility": {
-    "range": ">=0.3.0-rc.1 <0.4.0-0",
-    "peerRange": ">=0.3.0-rc.1 <0.4.0-0",
-    "ptcRegistryRange": ">=0.3.0-rc.1 <0.4.0-0",
-    "minimum": "0.3.0-rc.1",
+    "range": ">=0.4.0-alpha.1 <0.5.0-0",
+    "peerRange": ">=0.4.0-alpha.1 <0.5.0-0",
+    "ptcRegistryRange": ">=0.4.0-alpha.1 <0.5.0-0",
+    "minimum": "0.4.0-alpha.1",
     "nodeRange": "^24.22.3 || >=26.13.1",
-    "policy": "Allow compatible releases in the 0.3 series from the validated minimum; retest each adopted baseline.",
+    "policy": "Allow compatible releases in the 0.4 series from the validated minimum; retest each adopted baseline.",
     "testedVersions": [
-      "0.3.0-rc.1"
+      "0.4.0-alpha.1"
     ],
-    "cordisRange": "^4.2.0",
+    "cordisRange": ">=4.2.2-alpha.3 <5.0.0-0",
     "reactRange": "^19.0.0"
   }
 }

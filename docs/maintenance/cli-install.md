@@ -1,22 +1,23 @@
 # 维护者命令行安装与包名迁移
 
-本页命令使用 8.4.6 的精确 npm 版本。离线文件安装可将包标识替换为本版 Release 中已校验的 `.tgz` 路径。
+新手使用 [DSH 插件管理页面](../user/install.md)。本页供维护已有 Web profile 或离线包的用户使用，配套 **DSH 0.4.0-alpha.1**（兼容范围 `>=0.4.0-alpha.1 <0.5.0-0`；DSH `0.3.x` 请固定 `8.4.6`，更早版本见[版本对应表](../user/install.md#dsh兼容范围与已验证版本)）。
 
-新手使用 [DSH 插件管理页面](../user/install.md)。本页供维护已有 Web profile 或离线包的用户使用，配套 DSH 0.3.0-rc.1（0.2.2-rc.1–0.2.3-alpha.4 请固定 8.4.5，更早版本见[版本对应表](../user/install.md#dsh兼容范围与已验证版本)）。
+> [!WARNING]
+> DSH `0.4.0-alpha.1` 会将工作区存储升级为 v3 并在会话日志中写入 `environment/change` 事件，运行过的 profile 无法直接回退给 `0.3.x` 宿主。升级或验证前务必先备份，或新建独立 profile。
 
-Node.js 要求：Scriptor 8.4.6 插件包与 DSH `0.3.0-rc.1` CLI 统一要求 `^24.22.3 || >=26.13.1`（桌面端自带 Node 24.22.3 运行时）。
+Node.js 要求：Scriptor 8.4.7 插件包与 DSH `0.4.0-alpha.1` CLI 统一要求 `^24.22.3 || >=26.13.1`（桌面端自带 Node 24.22.3 运行时）。
 
 ```powershell
 dsh --profile scriptor --from-default-profile web --dump-config
-dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor@8.4.6
-dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-retrieval@8.4.6
-dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-companion@8.4.6
+dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor@8.4.7
+dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-retrieval@8.4.7
+dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor-companion@8.4.7
 dsh --profile scriptor
 ```
 
-已有 profile 不再初始化。Desktop 使用自己的 desktop profile，不套用 Web 模板；优先在桌面插件页管理。
+已有 profile 不再初始化。Desktop 使用自己的 desktop profile，不套用 Web 模板；优先在桌面插件页管理。离线安装单包 `.tgz` 时放到无空格目录。
 
-完整版使用 `@linfengqaqtat/dsh-scriptor-full@8.4.6`，与上面的写作、检索单装入口二选一。即使从本地 full 安装，两个依赖仍需从 npm 下载；桌宠独立可选。
+完整版使用 `@linfengqaqtat/dsh-scriptor-full@8.4.7`，与上面的写作、检索单装入口二选一；两个依赖从 npm 下载；桌宠始终独立可选。
 
 ## 旧包迁移
 

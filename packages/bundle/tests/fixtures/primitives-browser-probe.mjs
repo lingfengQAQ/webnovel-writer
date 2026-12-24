@@ -67,17 +67,19 @@ async function openVisual() {
 }
 
 /*
- * A primitive's first class is its CSS Module class (`_button_1rv3m_2`); our classes only follow it. With the
- * plugin stylesheet on and off, the box a primitive draws must not change. Inherited text properties and
- * flex blockification are not leaks; heights are compared only where DSH fixes them.
+ * A primitive's first class is its DSH 0.4 LightningCSS Module class (`D8qCfW_button`, `_62tZbq_surface`);
+ * our classes only follow it. With the plugin stylesheet on and off, the box a primitive draws must not
+ * change. Inherited text properties and flex blockification are not leaks; heights are compared only where
+ * DSH fixes them.
  */
 const leaks = state => page.evaluate(() => {
   // Border width and style only: the shorthand also carries currentColor, which is inherited text colour.
   const BOX = ['box-sizing', 'min-height', 'padding', 'border-width', 'border-style', 'border-radius', 'background-color', 'gap', 'box-shadow']
   const FIXED = /^(button|wrap|pill|tab|tag|checkbox|control|tabs|dot|icon)$/
+  const CSS_MODULE = /^_?[A-Za-z0-9_-]{6}_([A-Za-z][A-Za-z0-9]*)$/
   const plugin = document.querySelector('style[data-webnovel]')
-  const found = [...document.querySelectorAll('.webnovel *')].filter(node => /^_[A-Za-z]+_[\w]+_\d+$/.test(node.classList[0] ?? '') && node.getClientRects().length > 0)
-  const kind = node => node.classList[0].split('_')[1]
+  const found = [...document.querySelectorAll('.webnovel *')].filter(node => CSS_MODULE.test(node.classList[0] ?? '') && node.getClientRects().length > 0)
+  const kind = node => (node.classList[0] ?? '').match(CSS_MODULE)?.[1] ?? ''
   const props = node => kind(node) === 'surface' ? ['border-radius', 'background-color'] : FIXED.test(kind(node)) ? [...BOX, 'height'] : BOX
   const pick = node => Object.fromEntries(props(node).map(name => [name, getComputedStyle(node).getPropertyValue(name)]))
   const before = found.map(pick)

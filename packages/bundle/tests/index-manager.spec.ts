@@ -36,8 +36,12 @@ function commit(message: string) { git('add', '.'); git('commit', '--quiet', '-m
 function client(run: EmbeddingProvider['embed'] = async inputs => inputs.map(() => [1, 0])): EmbeddingProvider {
   return { metadata: { provider: 'fixture', model: 'fixture', dimensions: 2, revision: 'v1', batchSize: 1 }, embed: run, embedBatch: run }
 }
-function manager(provider: EmbeddingProvider, notify?: ConstructorParameters<typeof BookIndexManager>[0]['notify']) {
-  const result = new BookIndexManager({ getProvider: () => provider, workspaces: () => [workspace], pollMs: 50, debounceMs: 5, retry: { maxRetries: 0 }, notify })
+function manager(
+  provider: EmbeddingProvider,
+  notify?: ConstructorParameters<typeof BookIndexManager>[0]['notify'],
+  workspaces: () => readonly string[] = () => [workspace],
+) {
+  const result = new BookIndexManager({ getProvider: () => provider, workspaces, pollMs: 50, debounceMs: 5, retry: { maxRetries: 0 }, notify })
   managers.push(result); return result
 }
 async function ready(head = git('rev-parse', 'HEAD').trim()) {
@@ -211,6 +215,204 @@ describe('Git 驱动的后台索引', () => {
     await ready()
   }, 15_000)
 
+  it('移除工作区或附加目录后核销书目跟踪与图谱，后续提交不再触发嵌入', async () => {
+    const extraWs = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-index-removed-'))
+    const extraBookRoot = path.join(extraWs, '附加书')
+    fs.mkdirSync(path.join(extraBookRoot, '作品契约'), { recursive: true })
+    fs.mkdirSync(path.join(extraBookRoot, '定稿/卷01'), { recursive: true })
+    fs.writeFileSync(path.join(extraBookRoot, '作品契约/契约.md'), '---\n书id: extra-book\n---\n\n# 附加书\n')
+    fs.writeFileSync(path.join(extraBookRoot, '定稿/卷01/0001-甲.md'), '附加书第一章。')
+    const gitExtra = (...args: string[]) => execFileSync('git', args, { cwd: extraBookRoot, encoding: 'utf8', windowsHide: true })
+    gitExtra('init', '--quiet')
+    gitExtra('config', 'user.name', 'Test'); gitExtra('config', 'user.email', 'test@example.com'); gitExtra('config', 'commit.gpgsign', 'false'); gitExtra('config', 'core.autocrlf', 'false')
+    gitExtra('add', '.'); gitExtra('commit', '--quiet', '-m', 'init extra')
+    let activeWorkspaces = [workspace, extraWs]
+    const embed = vi.fn<EmbeddingProvider['embed']>(async inputs => inputs.map(() => [1, 0]))
+    const provider = client(embed)
+    const runtime = new BookIndexManager({
+      getProvider: () => provider,
+      workspaces: () => activeWorkspaces,
+      pollMs: 60_000,
+      debounceMs: 5,
+      retry: { maxRetries: 0 },
+    })
+    managers.push(runtime)
+    try {
+      const extraBook: IndexBook = { root: extraBookRoot, bookId: 'extra-book', name: '附加书', workspace: extraWs }
+      await runtime.refresh()
+      await runtime.control(extraBook, 'enable', 'owner')
+      await vi.waitFor(() => expect(readIndexState(extraBookRoot).phase).toBe('ready'), { timeout: 8000 })
+      const callsBeforeRemove = embed.mock.calls.length
+      // 移除附加目录后刷新，核销该书目并关闭监听
+      activeWorkspaces = [workspace]
+      await runtime.refresh()
+      // 附加书后续新提交不得再触发自动嵌入
+      fs.writeFileSync(path.join(extraBookRoot, '定稿/卷01/0002-乙.md'), '附加书第二章。')
+      gitExtra('add', '.'); gitExtra('commit', '--quiet', '-m', 'after remove')
+      await runtime.refresh()
+      await new Promise(resolve => setTimeout(resolve, 100))
+      expect(embed.mock.calls.length).toBe(callsBeforeRemove)
+      // 已移除工作区的旧 control 必须拒绝且不得重新跟踪
+      await expect(runtime.control(extraBook, 'enable', 'owner')).rejects.toThrow(/移出当前工作范围/)
+    } finally {
+      await runtime.close()
+      removeSync(extraWs)
+    }
+  }, 15_000)
+
+  it('并发 refresh 期间移除工作区或目录被 junction 重定向后仍完整核销旧键与监听', async () => {
+    const extraWs = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-index-redirect-'))
+    const redirectTarget = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-index-target-'))
+    const extraBookRoot = path.join(extraWs, '重指书')
+    fs.mkdirSync(path.join(extraBookRoot, '作品契约'), { recursive: true })
+    fs.mkdirSync(path.join(extraBookRoot, '定稿/卷01'), { recursive: true })
+    fs.writeFileSync(path.join(extraBookRoot, '作品契约/契约.md'), '---\n书id: redirect-book\n---\n\n# 重指书\n')
+    fs.writeFileSync(path.join(extraBookRoot, '定稿/卷01/0001-甲.md'), '重指书第一章。')
+    const gitExtra = (...args: string[]) => execFileSync('git', args, { cwd: extraBookRoot, encoding: 'utf8', windowsHide: true })
+    gitExtra('init', '--quiet')
+    gitExtra('config', 'user.name', 'Test'); gitExtra('config', 'user.email', 'test@example.com'); gitExtra('config', 'commit.gpgsign', 'false'); gitExtra('config', 'core.autocrlf', 'false')
+    gitExtra('add', '.'); gitExtra('commit', '--quiet', '-m', 'init redirect')
+    let activeWorkspaces = [workspace, extraWs]
+    const entered = deferred<void>(), release = deferred<readonly (readonly number[])[]>()
+    let holdFirst = false
+    const embed = vi.fn<EmbeddingProvider['embed']>(async inputs => {
+      if (holdFirst) { holdFirst = false; entered.resolve(); return release.promise }
+      return inputs.map(() => [1, 0])
+    })
+    const provider = client(embed)
+    const runtime = new BookIndexManager({
+      getProvider: () => provider,
+      workspaces: () => activeWorkspaces,
+      pollMs: 60_000,
+      debounceMs: 5,
+      retry: { maxRetries: 0 },
+    })
+    managers.push(runtime)
+    try {
+      const extraBook: IndexBook = { root: extraBookRoot, bookId: 'redirect-book', name: '重指书', workspace: extraWs }
+      await runtime.refresh()
+      await runtime.control(extraBook, 'enable', 'owner')
+      await vi.waitFor(() => expect(readIndexState(extraBookRoot).phase).toBe('ready'), { timeout: 8000 })
+      // 并发 refresh：第一次正在进行时移除 extraWs 并触发第二次 refresh，不得漏掉核销
+      const firstRefresh = runtime.refresh()
+      activeWorkspaces = [workspace]
+      const secondRefresh = runtime.refresh()
+      await Promise.all([firstRefresh, secondRefresh])
+      // 即使此时原目录已被清空并重定向为指向 redirectTarget 的 junction，原书已被彻底核销且可安全删除目录（无残留 watcher 句柄）
+      removeSync(extraWs)
+      fs.symlinkSync(redirectTarget, extraWs, process.platform === 'win32' ? 'junction' : 'dir')
+      await runtime.refresh()
+      expect((runtime as unknown as { books: Map<string, unknown> }).books.has(extraBookRoot)).toBe(false)
+      // 在途 control 期间工作区被移除时，control 必须拒绝且不得把已移除书目重新插回 books
+      fs.unlinkSync(extraWs)
+      fs.mkdirSync(path.join(extraBookRoot, '作品契约'), { recursive: true })
+      fs.mkdirSync(path.join(extraBookRoot, '定稿/卷01'), { recursive: true })
+      fs.writeFileSync(path.join(extraBookRoot, '作品契约/契约.md'), '---\n书id: redirect-book\n---\n\n# 重指书\n')
+      fs.writeFileSync(path.join(extraBookRoot, '定稿/卷01/0001-甲.md'), '重指书重构第一章。')
+      gitExtra('init', '--quiet')
+      gitExtra('config', 'user.name', 'Test'); gitExtra('config', 'user.email', 'test@example.com'); gitExtra('config', 'commit.gpgsign', 'false'); gitExtra('config', 'core.autocrlf', 'false')
+      gitExtra('add', '.'); gitExtra('commit', '--quiet', '-m', 'reinit')
+      activeWorkspaces = [workspace, extraWs]
+      await runtime.refresh()
+      holdFirst = true
+      await runtime.control(extraBook, 'enable', 'owner')
+      await entered.promise
+      const pendingControl = runtime.control(extraBook, 'update', 'owner')
+      activeWorkspaces = [workspace]
+      await runtime.refresh()
+      release.resolve([[1, 0]])
+      await expect(pendingControl).rejects.toThrow(/移出当前工作范围/)
+      expect((runtime as unknown as { books: Map<string, unknown> }).books.has(extraBookRoot)).toBe(false)
+      // 移出工作区并重定向到未登记目录 B 后，旧 status / control / graphs.control 均不得跟踪 B，活动根为空再 refresh 也不触发索引或图谱
+      const unregisteredWs = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-index-unreg-'))
+      const unregBookRoot = path.join(unregisteredWs, '未登记书')
+      fs.mkdirSync(path.join(unregBookRoot, '作品契约'), { recursive: true })
+      fs.mkdirSync(path.join(unregBookRoot, '定稿/卷01'), { recursive: true })
+      fs.writeFileSync(path.join(unregBookRoot, '作品契约/契约.md'), '---\n书id: unreg-book\n---\n\n# 未登记书\n')
+      fs.writeFileSync(path.join(unregBookRoot, '定稿/卷01/0001-甲.md'), '未登记书正文。')
+      const gitUnreg = (...args: string[]) => execFileSync('git', args, { cwd: unregBookRoot, encoding: 'utf8', windowsHide: true })
+      gitUnreg('init', '--quiet')
+      gitUnreg('config', 'user.name', 'Test'); gitUnreg('config', 'user.email', 'test@example.com'); gitUnreg('config', 'commit.gpgsign', 'false'); gitUnreg('config', 'core.autocrlf', 'false')
+      gitUnreg('add', '.'); gitUnreg('commit', '--quiet', '-m', 'init unreg')
+      await changeIndexState(unregBookRoot, state => ({ ...state, auto: true, phase: 'queued', generation: 1 }))
+      const unregBook: IndexBook = { root: unregBookRoot, bookId: 'unreg-book', name: '未登记书', workspace: unregisteredWs }
+      const callsBeforeUnreg = embed.mock.calls.length
+      try {
+        await runtime.status(unregBook)
+        await expect(runtime.control(unregBook, 'enable', 'owner')).rejects.toThrow(/移出当前工作范围/)
+        await expect(runtime.graphs.control(unregBook, 'build', 'bad-token')).rejects.toThrow(/移出当前工作范围/)
+        activeWorkspaces = []
+        await runtime.refresh()
+        await new Promise(resolve => setTimeout(resolve, 60))
+        expect((runtime as unknown as { books: Map<string, unknown> }).books.size).toBe(0)
+        expect((runtime.graphs as unknown as { books: Map<string, unknown> }).books.size).toBe(0)
+        expect(embed.mock.calls.length).toBe(callsBeforeUnreg)
+      } finally {
+        removeSync(unregisteredWs)
+      }
+      // 两次扫描之间经 status 登记的目录在移除后也会完整核销，不残留
+      const transientWs = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-index-transient-'))
+      const transientBookRoot = path.join(transientWs, '临时书')
+      fs.mkdirSync(path.join(transientBookRoot, '作品契约'), { recursive: true })
+      fs.mkdirSync(path.join(transientBookRoot, '定稿/卷01'), { recursive: true })
+      fs.writeFileSync(path.join(transientBookRoot, '作品契约/契约.md'), '---\n书id: transient-book\n---\n\n# 临时书\n')
+      fs.writeFileSync(path.join(transientBookRoot, '定稿/卷01/0001-甲.md'), '临时书正文。')
+      const transientBook: IndexBook = { root: transientBookRoot, bookId: 'transient-book', name: '临时书', workspace: transientWs }
+      try {
+        activeWorkspaces = [transientWs]
+        await runtime.status(transientBook)
+        expect((runtime as unknown as { books: Map<string, unknown> }).books.size).toBe(1)
+        activeWorkspaces = []
+        await runtime.refresh()
+        expect((runtime as unknown as { books: Map<string, unknown> }).books.size).toBe(0)
+        expect((runtime.graphs as unknown as { books: Map<string, unknown> }).books.size).toBe(0)
+      } finally {
+        removeSync(transientWs)
+      }
+    } finally {
+      await runtime.close()
+      try { if (fs.lstatSync(extraWs).isSymbolicLink()) fs.unlinkSync(extraWs); else removeSync(extraWs) } catch { /* ignore */ }
+      removeSync(redirectTarget)
+    }
+  }, 25_000)
+
+  it('首轮刷新等待期间并发移除工作区立即同步核销，不启动旧计时器或索引请求', async () => {
+    const extraWs = fs.mkdtempSync(path.join(os.tmpdir(), 'webnovel-index-race-'))
+    const extraBookRoot = path.join(extraWs, '竞态书')
+    fs.mkdirSync(path.join(extraBookRoot, '作品契约'), { recursive: true })
+    fs.mkdirSync(path.join(extraBookRoot, '定稿/卷01'), { recursive: true })
+    fs.writeFileSync(path.join(extraBookRoot, '作品契约/契约.md'), '---\n书id: race-book\n---\n\n# 竞态书\n')
+    fs.writeFileSync(path.join(extraBookRoot, '定稿/卷01/0001-甲.md'), '竞态书第一章。')
+    const gitRace = (...args: string[]) => execFileSync('git', args, { cwd: extraBookRoot, encoding: 'utf8', windowsHide: true })
+    gitRace('init', '--quiet')
+    gitRace('config', 'user.name', 'Test'); gitRace('config', 'user.email', 'test@example.com'); gitRace('config', 'commit.gpgsign', 'false'); gitRace('config', 'core.autocrlf', 'false')
+    gitRace('add', '.'); gitRace('commit', '--quiet', '-m', 'init race')
+    await changeIndexState(extraBookRoot, state => ({ ...state, auto: true, phase: 'queued', generation: 1 }))
+    let activeWorkspaces = [extraWs]
+    const embed = vi.fn<EmbeddingProvider['embed']>(async inputs => inputs.map(() => [1, 0]))
+    const runtime = new BookIndexManager({
+      getProvider: () => client(embed),
+      workspaces: () => activeWorkspaces,
+      pollMs: 60_000,
+      debounceMs: 1,
+      retry: { maxRetries: 0 },
+    })
+    managers.push(runtime)
+    try {
+      const first = runtime.refresh()
+      activeWorkspaces = []
+      const second = runtime.refresh()
+      await Promise.all([first, second])
+      await new Promise(resolve => setTimeout(resolve, 60))
+      expect((runtime as unknown as { books: Map<string, unknown> }).books.size).toBe(0)
+      expect((runtime.graphs as unknown as { books: Map<string, unknown> }).books.size).toBe(0)
+      expect(embed).not.toHaveBeenCalled()
+    } finally {
+      await runtime.close()
+      removeSync(extraWs)
+    }
+  }, 15_000)
+
   it('暂停和重启保留成功批次，不依赖主 Agent 存活', async () => {
     put('定稿/卷01/0002-次章.md', '第二章原文'); commit('second')
     const entered = deferred<void>(), response = deferred<readonly (readonly number[])[]>()
@@ -288,7 +490,7 @@ describe('Git 驱动的后台索引', () => {
     const watches = await bookGitWatchPaths(book.root)
     expect(watches.some(directory => directory.startsWith(path.join(original.root, '.git')))).toBe(true)
     const embed = vi.fn<EmbeddingProvider['embed']>(async inputs => inputs.map(() => [1, 0]))
-    const runtime = manager(client(embed))
+    const runtime = manager(client(embed), undefined, () => [workspace, alternateWorkspace])
     await runtime.control(book, 'enable', 'owner')
     await ready()
     put('定稿/卷01/0001-开篇.md', '分支新正文'); const changed = commit('side edit')

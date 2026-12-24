@@ -17,7 +17,7 @@ import { SelectMenu } from './select-menu'
 const NS = 'webnovel-embeddings'
 const DEFAULT_REF = 'WEBNOVEL_EMBEDDING_API_KEY'
 const FIELDS = ['enabled', 'protocol', 'baseURL', 'model', 'dimensions', 'apiKeyEnv', 'batchSize', 'timeoutMs', 'maxRetries', 'sendDimensions', 'documentPrefix', 'queryPrefix', 'geminiTaskMode'] as const
-export const inject = ['slots', 'configForms', 'remote', 'remote.credentials']
+export const inject = ['slots', 'configForms', 'remote', 'remote:credentials']
 
 /** Open the retrieval bundle (meta or standalone) on the Plugins page, optionally on one row's configuration. */
 export function openRetrievalPluginSettings(host: Context, rowId?: string): string {

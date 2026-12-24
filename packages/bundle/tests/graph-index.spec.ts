@@ -215,6 +215,19 @@ describe('独立图谱缓存与模型任务', () => {
     await manager.refresh(); await vi.waitFor(() => expect(state().phase).toBe('failed'), { timeout: 5000, interval: 20 })
     expect(fs.readFileSync(file)).toEqual(bytes); expect(calls).toHaveLength(1)
   })
+  it('工作区被移除后 reconcileWorkspaces 中断在途图谱任务并不再轮询', async () => {
+    let finish!: (value: Awaited<ReturnType<GraphModelProvider['extract']>>) => void
+    const hang = new Promise<Awaited<ReturnType<GraphModelProvider['extract']>>>(resolve => { finish = resolve })
+    provider = { ...sampleProvider(), extract: input => { calls.push(input); return hang } }
+    await enable()
+    await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: 5000, interval: 20 })
+    manager.reconcileWorkspaces(new Set())
+    finish({ data: { relations: [{ from: '甲', to: '乙', relation: '救助', qualifier: 'asserted', quote: calls[0]!.text }] } })
+    await Promise.resolve()
+    await manager.refresh()
+    expect(calls).toHaveLength(1)
+    expect(graph().edges).toHaveLength(0)
+  })
 })
 
 it('结构校验保留否定/证言，重复引文需明确序号，歧义身份留作未归属', () => {

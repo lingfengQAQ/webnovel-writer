@@ -25,7 +25,7 @@ import {
   containingBookRoot,
   isFullyQualifiedPath,
   isMutatingFileTool,
-  extractToolPath,
+  extractToolPaths,
   resolveInsideBook,
   type ToolCall,
   type PreToolDecision,
@@ -59,7 +59,7 @@ export interface GateDeps {
   readonly workspaceRoot: () => string | undefined
   /** Resolve through the executing session's actual filesystem backend. */
   readonly resolveTarget?: (target: string, exec: PreToolExec) => Promise<string | undefined>
-  readonly managedWorkspaces?: () => readonly string[]
+  readonly managedWorkspaces?: (exec?: PreToolExec) => readonly string[]
 }
 
 /**
@@ -83,25 +83,38 @@ export function attachFileGateToAgent(
       if (deps.trustedNativeWrite?.(exec) === true) return next()
       const toolCall = normalizeToolCall(exec)
       if (toolCall === null) return next()
-      const target = extractToolPath(toolCall)
-      if (target === null) return next() // Native schemas own malformed arguments.
-      let absolute: string | undefined
-      try {
-        absolute = deps.resolveTarget ? await deps.resolveTarget(target, exec)
-          : isFullyQualifiedPath(target) ? canonicalizePath(target)
-            : deps.workspaceRoot() ? canonicalizePath(path.resolve(deps.workspaceRoot()!, target)) : undefined
-      } catch (error) {
-        return { kind: 'deny', reason: error instanceof Error ? error.message : String(error) }
+      const extracted = extractToolPaths(toolCall)
+      if (!extracted.ok) {
+        return { kind: 'deny', reason: extracted.reason }
       }
-      if (!absolute || !isFullyQualifiedPath(absolute)) return next()
-      if (managedRoots(deps).some(root => inside(path.join(root, '书房/参考书'), absolute!))
-        && /(?:^|[\\/])\.(?:analysis|webnovel)(?:[\\/]|$)/i.test(absolute)) {
-        return { kind: 'deny', reason: '受管原文与机器状态仅供参考工具读取，请使用拆书或定点证据回查' }
-      }
-      if (!isMutatingFileTool(toolCall)) return next()
-      const decision = decideTargetForFile(absolute, deps)
-      if (decision.kind !== 'allow') {
-        return Promise.resolve(decision as PreToolDecisionLike as never)
+      if (extracted.paths.length === 0) return next() // Native schemas own malformed arguments or empty patch.
+      const mutating = isMutatingFileTool(toolCall)
+      const roots = managedRoots(deps, exec)
+      for (const target of extracted.paths) {
+        let absolute: string | undefined
+        try {
+          absolute = deps.resolveTarget ? await deps.resolveTarget(target, exec)
+            : isFullyQualifiedPath(target) ? canonicalizePath(target)
+              : deps.workspaceRoot() ? canonicalizePath(path.resolve(deps.workspaceRoot()!, target)) : undefined
+        } catch (error) {
+          return { kind: 'deny', reason: error instanceof Error ? error.message : String(error) }
+        }
+        if (!absolute || !isFullyQualifiedPath(absolute)) {
+          if (toolCall.name === 'apply_patch') {
+            return { kind: 'deny', reason: `apply_patch 目标路径无法解析为受管路径：${target}` }
+          }
+          continue
+        }
+        if (roots.some(root => inside(path.join(root, '书房/参考书'), absolute!))
+          && /(?:^|[\\/])\.(?:analysis|webnovel)(?:[\\/]|$)/i.test(absolute)) {
+          return { kind: 'deny', reason: '受管原文与机器状态仅供参考工具读取，请使用拆书或定点证据回查' }
+        }
+        if (mutating) {
+          const decision = decideTargetForFile(absolute, deps, exec)
+          if (decision.kind !== 'allow') {
+            return Promise.resolve(decision as PreToolDecisionLike as never)
+          }
+        }
       }
       return next()
     }
@@ -125,7 +138,7 @@ function normalizeToolCall(exec: PreToolExec): ToolCall | null {
  * 判目标可写:返回 PreToolDecision（allow | deny | ask）。
  * A2a:裸相对路径拒绝; A2b:书房可写; 工作范围外:ask (N10); 书仓内走 core 分区 + 写稿门槛 (N5)。
  */
-export function decideTargetForFile(target: string, deps: GateDeps): PreToolDecision {
+export function decideTargetForFile(target: string, deps: GateDeps, exec?: PreToolExec): PreToolDecision {
   const ws = deps.workspaceRoot()
   const parsed = parseBookPathInput(target)
   if (parsed.kind !== 'book-relative') {
@@ -133,7 +146,7 @@ export function decideTargetForFile(target: string, deps: GateDeps): PreToolDeci
     if (abs === undefined) return { kind: 'allow' }
     const bookRoot = deps.bookRootForAbs(abs) ?? containingBookRoot(abs)
     // 书房分区:以 工作范围/书房 为界可写(A2b)
-    for (const root of managedRoots(deps)) {
+    for (const root of managedRoots(deps, exec)) {
       if (!inside(path.join(root, '书房'), abs)) continue
       if (inside(path.join(root, '书房/参考书'), abs)) return { kind: 'deny', reason: '参考库由拆书工具维护；修改机制请在书房编辑器保存版本' }
       if (fs.existsSync(path.join(root, '书房/作品契约/契约.md'))) return { kind: 'deny', reason: '共享目录与书仓重叠，拒绝共享写入豁免' }
@@ -148,9 +161,9 @@ export function decideTargetForFile(target: string, deps: GateDeps): PreToolDeci
   return gateBookRoot(bookRoot, parsed.rel)
 }
 
-function managedRoots(deps: GateDeps): string[] {
+function managedRoots(deps: GateDeps, exec?: PreToolExec): string[] {
   const root = deps.workspaceRoot()
-  return [...new Set([...(root ? [root] : []), ...deps.managedWorkspaces?.() ?? []])].filter(isFullyQualifiedPath)
+  return [...new Set([...(root ? [root] : []), ...deps.managedWorkspaces?.(exec) ?? []])].filter(isFullyQualifiedPath)
 }
 
 /** 书仓内分区判定:草稿区可写(只留路径形状校验,R1 落码后细纲/材料状态改播报);定稿/构想只读;真源仅写入器。 */

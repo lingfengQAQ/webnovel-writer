@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as os from 'node:os'
-import { decidePreExecute } from '../src/gate/preExecute'
+import { decidePreExecute, extractApplyPatchPaths } from '../src/gate/preExecute'
 import { reportDraftReadiness } from '../src/gate/writeDraft'
 import { serializeDocument } from '../src/repo/frontmatter'
 import { removeFixtureSync } from './helpers/remove-fixture'
@@ -133,5 +133,56 @@ describe('str_replace_editor 命令分流', () => {
     expect(view).toEqual({ kind: 'allow' })
     const edit = decidePreExecute(root, { name: 'str_replace_editor', arguments: { command: 'str_replace', path: dest } })
     expect(edit.kind).toBe('deny')
+  })
+})
+
+describe('apply_patch 多文件与移动路径门禁', () => {
+  it('Add/Update/Delete 命中受保护目录一律拒绝', () => {
+    const root = mkBook()
+    const finalFile = path.join(root, '定稿/卷01/0001-初见.md')
+    const contractFile = path.join(root, '作品契约/契约.md')
+    const addFinal = `*** Begin Patch\n*** Add File: ${finalFile}\n+篡改定稿\n*** End Patch`
+    const deleteContract = `*** Begin Patch\n*** Delete File: ${contractFile}\n*** End Patch`
+    const updateFinal = `*** Begin Patch\n*** Update File: ${finalFile}\n@@\n-旧\n+新\n*** End Patch`
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: addFinal } }).kind).toBe('deny')
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: deleteContract } }).kind).toBe('deny')
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: updateFinal } }).kind).toBe('deny')
+  })
+
+  it('Update + Move to 同时校验源路径和目标路径，并覆盖 EOF heredoc 包装', () => {
+    const root = mkBook()
+    const draftOutline = path.join(root, '草稿区/章细纲/卷01-初见.md')
+    const finalFile = path.join(root, '定稿/卷01/0001-初见.md')
+    const moveIntoFinal = `*** Begin Patch\n*** Update File: ${draftOutline}\n*** Move to: ${finalFile}\n@@\n-a\n+b\n*** End Patch`
+    const moveOutOfFinal = `<<'EOF'\n*** Begin Patch\n*** Update File: ${finalFile}\n*** Move to: ${draftOutline}\n@@\n-a\n+b\n*** End Patch\nEOF`
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: moveIntoFinal } }).kind).toBe('deny')
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: moveOutOfFinal } }).kind).toBe('deny')
+  })
+
+  it('混合多文件补丁只要任一路径越权即整批拒绝，全部合法草稿路径则放行', () => {
+    const root = mkBook()
+    const allowedA = path.join(root, '草稿区/章细纲/卷01-甲.md')
+    const allowedB = path.join(root, '草稿区/章细纲/卷01-乙.md')
+    const forbidden = path.join(root, '世界书/人物档案/主角.md')
+    const mixed = `*** Begin Patch\n*** Add File: ${allowedA}\n+允许\n*** Add File: ${forbidden}\n+禁止\n*** End Patch`
+    const valid = `*** Begin Patch\n*** Add File: ${allowedA}\n+允许甲\n*** Add File: ${allowedB}\n+允许乙\n*** End Patch`
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: mixed } }).kind).toBe('deny')
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: valid } })).toEqual({ kind: 'allow' })
+  })
+
+  it('缺补丁文本、畸形头、空 @@ 块或 Environment ID 一律 fail-closed 拒绝，且路径严格保留前导空白', () => {
+    const root = mkBook()
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: {} }).kind).toBe('deny')
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: 'not a patch' } }).kind).toBe('deny')
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: '*** Begin Patch\n*** Environment ID: remote\n*** End Patch' } }).kind).toBe('deny')
+    expect(decidePreExecute(root, { name: 'apply_patch', arguments: { input: '*** Begin Patch\n*** Add File: \n+x\n*** End Patch' } }).kind).toBe('deny')
+    // 空 @@ 变更块（无上下文/增删行）须按 DSH parsePatch 规则 fail-closed 拒绝
+    const allowed = path.join(root, '草稿区/章细纲/卷01-空块.md')
+    expect(extractApplyPatchPaths(`*** Begin Patch\n*** Update File: ${allowed}\n@@\n*** End Patch`).ok).toBe(false)
+    expect(extractApplyPatchPaths(`*** Begin Patch\n*** Update File: ${allowed}\n@@\n@@\n+x\n*** End Patch`).ok).toBe(false)
+    expect(extractApplyPatchPaths(`*** Begin Patch\n*** Update File: ${allowed}\n@@\n*** End of File\n*** End Patch`).ok).toBe(false)
+    // 前导空格须原样保留，不得 trim 造成门禁与 DSH 解析器差异
+    const leadingSpace = extractApplyPatchPaths('*** Begin Patch\n*** Add File:  leading-space.md\n+hi\n*** End Patch')
+    expect(leadingSpace).toEqual({ ok: true, paths: [' leading-space.md'] })
   })
 })

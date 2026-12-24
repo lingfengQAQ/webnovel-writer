@@ -45,7 +45,7 @@ try {
   report.checks.push('Real 2000-chapter disk source; bounded people index, clustered older relationships and recent relations')
   report.primitiveStyles = await page.evaluate(() => {
     const style = document.querySelector('style[data-webnovel]')
-    const nodes = [...document.querySelectorAll('.nw-reader *')].filter(node => /^_[A-Za-z]+_[\w]+_\d+$/.test(node.classList[0] ?? '') && node.getClientRects().length)
+    const nodes = [...document.querySelectorAll('.nw-reader *')].filter(node => /^_?[A-Za-z0-9_-]{6}_[A-Za-z][A-Za-z0-9]*$/.test(node.classList[0] ?? '') && node.getClientRects().length)
     const properties = ['padding', 'border-width', 'border-style', 'border-radius', 'background-color', 'box-shadow']
     const read = node => Object.fromEntries(properties.map(name => [name, getComputedStyle(node).getPropertyValue(name)]))
     const before = nodes.map(read); style.disabled = true; const after = nodes.map(read); style.disabled = false

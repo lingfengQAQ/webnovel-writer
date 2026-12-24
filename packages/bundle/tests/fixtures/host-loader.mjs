@@ -86,8 +86,12 @@ const profile = [
     { id: 'subprocess', name: '@deepseek-ai/dsh-subprocess-local' },
     { id: 'sandbox', name: '@deepseek-ai/dsh-sandbox-local' },
     { id: 'sandbox-policy', name: '@deepseek-ai/dsh-sandbox-policy', config: { mode: 'read-only', workspaceRoot: workspace } },
+    { id: 'session-environment', name: '@deepseek-ai/dsh-session-environment' },
     { id: 'ptc-runtime', name: '@deepseek-ai/dsh-ptc-runtime-node' },
-  ] : []),
+  ] : [
+    { id: 'sandbox-policy', name: '@deepseek-ai/dsh-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
+    { id: 'session-environment', name: '@deepseek-ai/dsh-session-environment' },
+  ]),
   { id: 'working-directory', name: '@deepseek-ai/dsh-working-directory', config: { defaultDirectory: workspace } },
   { id: 'working-directory-context', name: '@deepseek-ai/dsh-working-directory-context' },
   { id: 'fs-observation-policy', name: '@deepseek-ai/dsh-fs-observation-policy' },
@@ -214,11 +218,33 @@ try {
       assert.equal(fs.readFileSync(path.join(ordinaryCwd, 'relative.md'), 'utf8'), 'ordinary')
       assert.equal(fs.existsSync(path.join(workspace, 'relative.md')), false)
       assert.equal(approvals, 0)
+      // 先预读定稿绕过宿主 createIfAbsent 未观察拒写，确保 write 与 apply_patch 均真正命中我方定稿区只读门禁
+      const readChapter = await execute(ordinary.agent, 'read', { file_path: chapter })
+      assert.equal(readChapter.isError, false, JSON.stringify(readChapter))
       const denied = await execute(ordinary.agent, 'write', { file_path: chapter, content: 'cannot overwrite a book' })
-      assert.equal(denied.isError, true)
+      assert.equal(denied.isError, true, JSON.stringify(denied))
+      assert.match(JSON.stringify(denied), /定稿区只读/)
+      assert.ok(fs.readFileSync(chapter, 'utf8').includes('原定稿正文'))
+      // 标准模式默认启用 apply_patch：普通文件正常放行，受管定稿与移入定稿均被门禁拒绝
+      const patchOrdinary = await execute(ordinary.agent, 'apply_patch', {
+        input: '*** Begin Patch\n*** Add File: patched-ordinary.md\n+ordinary patch ok\n*** End Patch',
+      })
+      assert.equal(patchOrdinary.isError, false, JSON.stringify(patchOrdinary))
+      assert.equal(fs.readFileSync(path.join(ordinaryCwd, 'patched-ordinary.md'), 'utf8'), 'ordinary patch ok\n')
+      const patchBook = await execute(ordinary.agent, 'apply_patch', {
+        input: `*** Begin Patch\n*** Update File: ${chapter}\n@@\n-原定稿正文。\n+被补丁篡改。\n*** End Patch`,
+      })
+      assert.equal(patchBook.isError, true, JSON.stringify(patchBook))
+      assert.match(JSON.stringify(patchBook), /定稿区只读/)
+      assert.ok(fs.readFileSync(chapter, 'utf8').includes('原定稿正文'))
+      const patchMoveIntoBook = await execute(ordinary.agent, 'apply_patch', {
+        input: `*** Begin Patch\n*** Update File: patched-ordinary.md\n*** Move to: ${chapter}\n@@\n-ordinary patch ok\n+moved into final\n*** End Patch`,
+      })
+      assert.equal(patchMoveIntoBook.isError, true, JSON.stringify(patchMoveIntoBook))
+      assert.match(JSON.stringify(patchMoveIntoBook), /定稿区只读/)
       assert.ok(fs.readFileSync(chapter, 'utf8').includes('原定稿正文'))
       assert.equal(schemas(main).length, toolCatalog.business.length)
-      report.writingMode = { separateTools: true, separateContext: true, separateSkills: true, ordinaryRelativePath: true, bookStillProtected: true }
+      report.writingMode = { separateTools: true, separateContext: true, separateSkills: true, ordinaryRelativePath: true, bookStillProtected: true, applyPatchProtected: true }
     } finally { off(); await delegated.dispose(); await ordinary.dispose() }
   })
 
@@ -492,10 +518,86 @@ try {
       assert.equal(git('rev-parse', 'HEAD'), head)
     } finally { off() }
   })
-  await check('工作区注册、别名与非法 cwd', async () => {
+  await check('工作区注册、多目录环境、别名与非法 cwd', async () => {
     const registry = service('workspaceRegistry')
     const registered = await registry.resolveByPath(workspace)
     assert.ok(registered)
+    assert.equal(registered.path, undefined)
+    assert.equal(typeof registered.defaultEnvironmentId, 'string')
+    assert.equal(fs.realpathSync.native(registry.environments.mainDirectory(registered.defaultEnvironmentId)), fs.realpathSync.native(workspace))
+    await registered.attachSession(main.id)
+    const extraDir = path.join(root, 'workspace-extra-folder')
+    const nestedDir = path.join(workspace, 'nested-extra-folder')
+    const extraControl = path.join(extraDir, '普通笔记.md')
+    const extraNewRef = path.join(extraDir, '书房', '参考书', '新样本.md')
+    const extraExistingRef = path.join(extraDir, '书房', '参考书', '受保护样本.md')
+    const extraPrivate = path.join(extraDir, '书房', '参考书', 'ref-1', '.analysis', 'manifest.json')
+    const nestedNewRef = path.join(nestedDir, '书房', '参考书', '嵌套样本.md')
+    fs.mkdirSync(path.dirname(extraPrivate), { recursive: true })
+    fs.mkdirSync(path.dirname(nestedNewRef), { recursive: true })
+    fs.writeFileSync(extraExistingRef, '原参考书内容', 'utf8')
+    fs.writeFileSync(extraPrivate, '{"secret":"private"}', 'utf8')
+    await registry.environments.setResources(registered.defaultEnvironmentId, [
+      { kind: 'dir', path: workspace },
+      { kind: 'dir', path: extraDir },
+      { kind: 'dir', path: nestedDir },
+    ])
+    const resultText = res => JSON.stringify(res)
+    try {
+      // 经真实 DSH 0.4 session-environment 触发 step=1，将附加目录注册到当前轮 sandboxPolicy
+      await ctx.waterfall('agent/pre-step', { agent: main, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'continue', messages: [] }))
+      const policyStep1 = service('sandboxPolicy').resolve({ session: main.session })
+      assert.ok(policyStep1.additionalWritableRoots?.some(dir => fs.realpathSync.native(dir) === fs.realpathSync.native(extraDir)))
+
+      // 对照：附加目录内的普通文件写入必须成功（证明不是宿主沙箱或 observation policy 拒写）
+      const allowedControl = await execute(main, 'write', { file_path: extraControl, content: '附加目录普通笔记' })
+      assert.equal(allowedControl.isError, false, resultText(allowedControl))
+      assert.equal(fs.readFileSync(extraControl, 'utf8'), '附加目录普通笔记')
+
+      // 全新参考书文件写操作必须命中我方文件门禁原因
+      const deniedNew = await execute(main, 'write', { file_path: extraNewRef, content: '不得新建附加目录参考书' })
+      assert.equal(deniedNew.isError, true)
+      assert.match(resultText(deniedNew), /参考库由拆书工具维护/)
+      assert.equal(fs.existsSync(extraNewRef), false)
+
+      // 既有参考书文件先读后写（绕过宿主未读拒写）仍必须命中我方文件门禁原因
+      const readExisting = await execute(main, 'read', { file_path: extraExistingRef })
+      assert.equal(readExisting.isError, false, resultText(readExisting))
+      const deniedExisting = await execute(main, 'write', { file_path: extraExistingRef, content: '不得覆盖附加目录参考书' })
+      assert.equal(deniedExisting.isError, true)
+      assert.match(resultText(deniedExisting), /参考库由拆书工具维护/)
+      assert.equal(fs.readFileSync(extraExistingRef, 'utf8'), '原参考书内容')
+
+      // 附加目录参考库私有 .analysis 状态文件连 read 也必须被我方门禁拒绝
+      const deniedPrivate = await execute(main, 'read', { file_path: extraPrivate })
+      assert.equal(deniedPrivate.isError, true)
+      assert.match(resultText(deniedPrivate), /受管原文与机器状态仅供参考工具读取/)
+
+      // 轮内移除附加目录和嵌套目录（DSH session-environment 在当前轮 step=2 仍保留授权）
+      await registry.environments.setResources(registered.defaultEnvironmentId, [{ kind: 'dir', path: workspace }])
+      await ctx.waterfall('agent/pre-step', { agent: main, step: 2, signal: new AbortController().signal }, async () => ({ kind: 'continue', messages: [] }))
+      const policyStep2 = service('sandboxPolicy').resolve({ session: main.session })
+      assert.ok(policyStep2.additionalWritableRoots?.some(dir => fs.realpathSync.native(dir) === fs.realpathSync.native(extraDir)))
+
+      const deniedPrivateMidTurn = await execute(main, 'read', { file_path: extraPrivate })
+      assert.equal(deniedPrivateMidTurn.isError, true)
+      assert.match(resultText(deniedPrivateMidTurn), /受管原文与机器状态仅供参考工具读取/)
+
+      const deniedNewMidTurn = await execute(main, 'write', { file_path: extraNewRef, content: '轮内移除后仍不得写入' })
+      assert.equal(deniedNewMidTurn.isError, true)
+      assert.match(resultText(deniedNewMidTurn), /参考库由拆书工具维护/)
+      assert.equal(fs.existsSync(extraNewRef), false)
+
+      const deniedNestedMidTurn = await execute(main, 'write', { file_path: nestedNewRef, content: '嵌套目录轮内移除后仍不得写入' })
+      assert.equal(deniedNestedMidTurn.isError, true)
+      assert.match(resultText(deniedNestedMidTurn), /参考库由拆书工具维护/)
+      assert.equal(fs.existsSync(nestedNewRef), false)
+    } finally {
+      await registry.environments.setResources(registered.defaultEnvironmentId, [{ kind: 'dir', path: workspace }])
+      // 进入下一轮清理 session-environment 的当前轮授权，不污染后续检查
+      await ctx.waterfall('agent/pre-step', { agent: main, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'continue', messages: [] }))
+      fs.rmSync(nestedDir, { recursive: true, force: true })
+    }
     const alias = path.join(root, 'workspace-alias')
     fs.symlinkSync(workspace, alias, 'junction')
     try {

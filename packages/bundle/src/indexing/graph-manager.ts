@@ -36,7 +36,10 @@ export class GraphIndexManager {
   private readonly books = new Map<string, Tracked>()
   private closing = false
   private providerIssue?: string
-  constructor(private readonly getProvider: () => GraphModelProvider | undefined) {}
+  constructor(
+    private readonly getProvider: () => GraphModelProvider | undefined,
+    private readonly isWorkspaceAllowed?: (workspace: string) => boolean,
+  ) {}
   private provider(): GraphModelProvider | undefined {
     try {
       const provider = this.getProvider()
@@ -47,9 +50,33 @@ export class GraphIndexManager {
       return provider
     } catch { this.providerIssue = '图谱模型暂不可用，请核对 DSH 路由和模型配置'; return undefined }
   }
-  track(book: IndexBook): void {
-    const root = canonicalizePath(book.root), item = this.books.get(root)
-    if (item) item.book = { ...book, root }; else this.books.set(root, { book: { ...book, root } })
+  private isTracked(tracked: Tracked): boolean {
+    if (this.closing || this.books.get(tracked.book.root) !== tracked) return false
+    if (this.isWorkspaceAllowed && !this.isWorkspaceAllowed(tracked.book.workspace)) {
+      this.untrack(tracked.book.root)
+      return false
+    }
+    return true
+  }
+  track(book: IndexBook): boolean {
+    const root = canonicalizePath(book.root), workspace = canonicalizePath(book.workspace)
+    if (this.isWorkspaceAllowed && !this.isWorkspaceAllowed(workspace)) return false
+    const item = this.books.get(root)
+    if (item) item.book = { ...book, root, workspace }; else this.books.set(root, { book: { ...book, root, workspace } })
+    return true
+  }
+  untrack(bookRoot: string): void {
+    const root = this.books.has(bookRoot) ? bookRoot : canonicalizePath(bookRoot)
+    const item = this.books.get(root)
+    if (!item) return
+    item.active?.controller.abort()
+    this.retryKeys.delete(root)
+    this.books.delete(root)
+  }
+  reconcileWorkspaces(activeWorkspaces: ReadonlySet<string>): void {
+    for (const [root, item] of [...this.books.entries()]) {
+      if (!activeWorkspaces.has(item.book.workspace)) this.untrack(root)
+    }
   }
   private source(book: IndexBook): StoryGraph {
     const service = new StudyService(book.workspace), actual = service.indexBook('book:' + book.bookId)
@@ -76,8 +103,9 @@ export class GraphIndexManager {
   async control(book: IndexBook, action: string, token?: string): Promise<GraphState> {
     if (!['build', 'enable', 'update', 'pause', 'resume', 'disable', 'retry', 'rebuild'].includes(action)) throw new Error('未知图谱操作')
     if (this.closing) throw new Error('图谱服务正在关闭')
-    this.track(book)
-    const tracked = this.books.get(canonicalizePath(book.root))!
+    if (!this.track(book)) throw new Error('书仓已移出当前工作范围，已取消图谱操作')
+    const root = canonicalizePath(book.root)
+    const tracked = this.books.get(root)!
     if (action === 'pause' || action === 'disable') {
       this.source(book)
       const state = await changeGraphState(book.root, book.bookId, previous => ({ ...previous,
@@ -89,6 +117,7 @@ export class GraphIndexManager {
     if (token !== preview.token) throw new Error('来源或配置已变化，请重新预览后确认')
     if (action !== 'build' && !preview.provider) throw new Error('请先配置独立的图谱聊天模型')
     const next = await withBookLockAsync(book.root, async () => {
+      if (!this.isTracked(tracked)) throw new Error('书仓已移出当前工作范围，已取消图谱操作')
       if (this.preview(book, action).token !== token) throw new Error('来源或配置已变化，请重新预览后确认')
       const graph = this.source(book), previous = readGraphState(book.root, book.bookId)
       if (graph.format && !graph.format.ok && graph.format.kind !== 'unversioned') throw new Error('当前作品格式无法安全解释，未启动图谱任务')
@@ -107,6 +136,7 @@ export class GraphIndexManager {
       writeGraphState(book.root, value); return value
     })
     if (action === 'build') return next
+    if (!this.isTracked(tracked)) throw new Error('书仓已移出当前工作范围，已取消图谱操作')
     tracked.active?.controller.abort()
     if (action === 'retry') this.retryKeys.add(book.root)
     void this.refresh()
@@ -115,14 +145,15 @@ export class GraphIndexManager {
   private readonly retryKeys = new Set<string>()
   async refresh(): Promise<void> {
     if (this.closing) return
-    for (const tracked of this.books.values()) {
-      if (tracked.checking) continue
+    for (const tracked of [...this.books.values()]) {
+      if (!this.isTracked(tracked) || tracked.checking) continue
       const checking = this.check(tracked).catch(() => { /* Read endpoints retain the original failure; never repair from a poll. */ })
       tracked.checking = checking
       try { await checking } finally { tracked.checking = undefined }
     }
   }
   private async check(tracked: Tracked): Promise<void> {
+    if (!this.isTracked(tracked)) return
     const { book } = tracked
     let state = readGraphState(book.root, book.bookId)
     if (!state.enabled || state.paused || state.phase === 'model-changed') return
@@ -141,12 +172,15 @@ export class GraphIndexManager {
     if (state.phase === 'failed') {
       if (!state.fingerprint || state.fingerprint === graph.fingerprint) return
       state = await changeGraphState(book.root, book.bookId, previous => ({ ...previous, phase: 'queued', generation: previous.generation + 1, updatedAt: Date.now() }))
+      if (!this.isTracked(tracked)) return
     }
     if (tracked.active && tracked.active.fingerprint !== graph.fingerprint) {
       tracked.active.controller.abort()
       state = await changeGraphState(book.root, book.bookId, previous => ({ ...previous, phase: 'queued', generation: previous.generation + 1, updatedAt: Date.now() }))
+      if (!this.isTracked(tracked)) return
     }
     if (tracked.active || [...this.books.values()].some(item => item.active)) return
+    if (!this.isTracked(tracked)) return
     if (state.fingerprint === graph.fingerprint && state.phase === 'ready') {
       const cache = readGraphCache(book.root, book.bookId)
       if (cache.status === 'ready' && cache.fingerprint === graph.fingerprint && cache.extractions.every(row => row.version === GRAPH_PROMPT_VERSION)) return
@@ -154,22 +188,23 @@ export class GraphIndexManager {
       // continues to report missing/invalid without creating or repairing files.
     }
     const controller = new AbortController(), generation = state.generation
-    const promise = this.run(book, graph, provider, generation, controller.signal)
+    const promise = this.run(tracked, graph, provider, generation, controller.signal)
     tracked.active = { controller, promise, fingerprint: graph.fingerprint!, generation }
     void promise.finally(() => {
       if (tracked.active?.promise === promise) tracked.active = undefined
       try {
         const latest = readGraphState(book.root, book.bookId)
-        if (!this.closing && latest.phase === 'queued' && latest.generation !== generation) void this.refresh()
+        if (this.isTracked(tracked) && latest.phase === 'queued' && latest.generation !== generation) void this.refresh()
       } catch { /* source or state may have been removed */ }
     })
   }
-  private async run(book: IndexBook, graph: StoryGraph, provider: GraphModelProvider, generation: number, signal: AbortSignal): Promise<void> {
+  private async run(tracked: Tracked, graph: StoryGraph, provider: GraphModelProvider, generation: number, signal: AbortSignal): Promise<void> {
+    const { book } = tracked
     let release: (() => void) | undefined
     const check = () => {
       signal.throwIfAborted()
       const state = readGraphState(book.root, book.bookId)
-      if (this.closing || !state.enabled || state.paused || state.generation !== generation || this.provider() !== provider
+      if (!this.isTracked(tracked) || !state.enabled || state.paused || state.generation !== generation || this.provider() !== provider
         || this.source(book).fingerprint !== graph.fingerprint) throw interrupted()
       return state
     }

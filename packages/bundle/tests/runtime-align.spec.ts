@@ -64,10 +64,17 @@ class WritingPresetStub extends Service {
   serviceFor = (): { mode: 'writing' } => ({ mode: 'writing' })
 }
 
-/** 极窄 workspaceRegistry stub：真实服务键，认领测试工作范围。 */
+/** 极窄 workspaceRegistry stub（DSH 0.4 环境模型）：真实服务键，认领测试工作范围。 */
 class WorkspaceRegistryStub extends Service {
   constructor(ctx: Context, private readonly workspace: string) { super(ctx, 'workspaceRegistry') }
-  list = (): unknown[] => [{ path: this.workspace, title: '测试工作范围' }]
+  readonly environments = {
+    mainDirectory: (id: string): string => {
+      if (id === 'env-test') return this.workspace
+      throw new Error(`unknown env: ${id}`)
+    },
+    get: (id: string) => (id === 'env-test' ? { id, resources: [{ kind: 'dir', path: this.workspace }] } : undefined),
+  }
+  list = (): unknown[] => [{ defaultEnvironmentId: 'env-test', title: '测试工作范围' }]
 }
 
 interface TestAgent {

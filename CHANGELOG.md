@@ -2,6 +2,33 @@
 
 此处记录 DSH 工作台安装包版本。v6 的更新记录保留在 master 分支。
 
+## [8.4.7] — 2026-12-24
+
+> **适用 DSH 版本**：**DSH `0.4.0-alpha.1`**（安装兼容范围 **`>=0.4.0-alpha.1 <0.5.0-0`**；Cordis `>=4.2.2-alpha.3 <5.0.0-0`、React `^19.0.0`、Node.js `^24.22.3 || >=26.13.1`）。
+> **不再向下兼容 DSH `0.3.x`**：仍在使用 DSH `0.3.x`（如 `0.3.0-rc.1`–`0.3.0-rc.5`）的用户请固定 Scriptor **`8.4.6`**；使用 DSH `0.2.2-rc.1`–`0.2.3-alpha.4` 的用户请固定 **`8.4.5`**。
+> **升级前备份提醒**：DSH 0.4 会将工作区存储升级为 v3 并在会话中写入 `environment/change` 事件，经 0.4 运行过的 profile 和会话无法直接退回 0.3 宿主打开；升级或试用前请先完整备份原 profile 与作品，或新建独立 profile。
+
+本版全面适配 **DSH 0.4.0-alpha.1**（`dsh-v0.4.0-alpha.1` / `e018ed8b99`），彻底移除面向 DSH `0.3.x` 的兼容代码，并加固多目录工作区门禁、后台索引/图谱生命周期与 `apply_patch` 写保护；四个安装包统一升级为 **8.4.7**。
+
+### DSH 0.4.0-alpha.1 适配与 0.3.x 兼容清理
+
+- 适配工作区多目录环境 API（`workspaceRegistry.environments`）：全面移除对已删除 `Workspace.path` 的访问，改为实时通过 `environments.mainDirectory(defaultEnvironmentId)` 读取主目录，并在文件门禁与后台索引中收集默认环境的全部目录资源（`kind: 'dir'`）。
+- 全量迁移 Cordis 4.2.2-alpha.3 关联服务键名从点号（`.`）至冒号（`:`）：客户端与设置面板统一使用 `remote:workspaceFiles`、`remote:desktopFiles`、`remote:credentials`、`remote:models`，移除会触发真实 Cordis 解绑异常的属性回退。
+- 同步写作模式预设（`writing.patch.yml`）至 DSH `0.4.0-alpha.1` 标准预设基线：移除上游已删除的 `@deepseek-ai/dsh-workflow-ptc`、`@deepseek-ai/dsh-tool-workflow` 及外层 `delegation` 分组包装，扁平保留子代理控制组件。
+- 同步浏览器探针与客户端样式对齐 DSH 0.4 LightningCSS 模块命名（`[hash]_[local]`）、`tools.getAll(agent)` 与账号菜单设置入口。
+
+### 多目录门禁、`apply_patch` 保护与索引生命周期加固
+
+- 补齐 `apply_patch` 写保护门禁：覆盖标准预设默认启用的 `apply_patch` 工具，路径解析与 DSH `fs-patch` 保持一致（保留路径前导空白、校验 `Add File`/`Delete File`/`Update File`/`Move to` 与 `*** End of File`、拒绝空 `@@` 块与畸形补丁）；文件门禁路径解析优先使用 `filesystem.processPath(resolved)`，防止 POSIX 符号链接配合 `..` 绕过。
+- 加固多目录工作区同轮保护：在每轮开始捕获 `turnManagedRoots` 并在同会话停用/重挂写作能力时保留快照，合并实时目录与 `sandboxPolicy` 可写根，避免同轮移除附加目录或嵌套目录后放行参考库私有读取或受管定稿写入。
+- 加固后台检索索引与关系图谱生命周期：原始目录在规范化前校验物理目录（跳过符号链接/junction 重指向，兼容 Windows 8.3 短路径）；按实时工作区白名单严格约束，移除目录或并发 `refresh` 时立即同步核销记录、中止在途任务并关闭文件监听，拒绝旧 `status` / `control` / `graphs.control` 重新跟踪已移出工作区。
+
+### 依赖门槛与四包说明
+
+- 四包 `engines.dsh` 与 DSH peer 统一更新为 **`>=0.4.0-alpha.1 <0.5.0-0`**，`engines.node` 维持 `^24.22.3 || >=26.13.1`（桌面端内置 `24.22.3`），Cordis peer 更新为 `>=4.2.2-alpha.3 <5.0.0-0`，客户端三包 React peer 保持 `^19.0.0`。
+- `@linfengqaqtat/dsh-scriptor`、`dsh-scriptor-full`、`dsh-scriptor-retrieval`、`dsh-scriptor-companion` 四包统一升级为 **8.4.7**（检索增强与鲸鱼娘同步适配 DSH 0.4.0-alpha.1、Cordis `:` 键名与 React 19，无新增产品功能）。
+- 开发工具链通过限定 `vite@8.3.7` override 清理高危 dev 审计公告（`GHSA-p4f5-76q4-ffq7`，仅影响开发/测试环境，不进入插件产物）；全仓 `pnpm audit --prod` 0 漏洞、`pnpm audit --audit-level=high` 零高危/严重。
+
 ## [8.4.6] — 2026-12-14
 
 本版全面适配 **DSH 0.3.0-rc.1**（`dsh-v0.3.0-rc.1` / `bb6cdc38`，Cordis `4.2.0`、Schemastery `3.20.0`、Cosmokit `1.10.0`、React `19.3.1`、Node `^24.22.3 || >=26.13.1`），并剔除此前为兼容 DSH `0.2.x`、Cordis `4.1` 与 React `18` 保留的全部历史兼容代码；四个安装包统一为 8.4.6。仍在使用 DSH `0.2.2-rc.1`–`0.2.3-alpha.4` 的用户请继续固定 Scriptor `8.4.5`。

@@ -86,8 +86,7 @@ export function ModelCard({ scope, host, kind, defaultOpen = false }: { scope: C
     setLoading(true); setMessage('')
     try {
       type CatalogResult = { readonly ok: true; readonly value: { readonly groups: readonly Group[]; readonly failures: readonly unknown[] } } | { readonly ok: false; readonly error: { readonly message: string } }
-      const remoteRecord = host.remote as unknown as Readonly<Record<string, unknown>> | undefined
-      const models = (host.get('remote.models') ?? remoteRecord?.['models']) as { catalog?: () => Promise<CatalogResult> } | undefined
+      const models = host.get('remote:models') as { catalog?: () => Promise<CatalogResult> } | undefined
       if (typeof models?.catalog !== 'function') throw new Error('宿主模型目录不可用，可手动填写已配置的提供方和模型')
       const response = await models.catalog()
       if (!alive.current || request !== catalogRequest.current) return

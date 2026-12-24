@@ -1,7 +1,7 @@
 import React from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PluginConfigViewProps } from '../src/auxiliary-client'
 import { apply } from '../src/client'
@@ -93,7 +93,7 @@ function setupHost(options?: {
     },
     get(name: string) {
       if (name === 'pluginNavigation') return { openBundle }
-      if (name === 'remote.models') return { catalog: modelsCatalog }
+      if (name === 'remote:models') return { catalog: modelsCatalog }
       return undefined
     },
     configForms: {
@@ -139,7 +139,7 @@ function setupHost(options?: {
 }
 
 describe('检索增强插件管理页配置与模型设置页轻提示', () => {
-  it('直接从 remote.models.catalog 读取宿主模型目录', async () => {
+  it('直接从 remote:models.catalog 读取宿主模型目录', async () => {
     const modern = setupHost()
     const ModernPage = modern.rowConfigs.get('@linfengqaqtat/dsh-scriptor-full#webnovel-scenes')!
     let r1!: ReactTestRenderer
@@ -277,5 +277,38 @@ describe('检索增强插件管理页配置与模型设置页轻提示', () => {
     expect(scopes['webnovel-embeddings'].getSnapshot().value?.protocol).toBe('gemini-native')
     const saveBtn = renderer.root.findAllByType('button').find(btn => text(btn) === '保存')!
     expect(saveBtn.props.disabled).toBe(true)
+  })
+
+  it('真实 Cordis Context 解绑 remote:models 后刷新宿主模型列表优雅降级，不抛 without inject', async () => {
+    const { ModelCard } = await import('../src/auxiliary-client')
+    const ctx = new Context()
+    class RemoteService extends Service {
+      constructor(c: Context) { super(c, 'remote') }
+      $on() { return () => {} }
+    }
+    class ModelsService extends Service {
+      constructor(c: Context) { super(c, 'remote:models') }
+      async catalog() { return { ok: true as const, value: { groups: [], failures: [] } } }
+    }
+    await ctx.plugin(RemoteService).await()
+    const modelsFiber = ctx.plugin(ModelsService)
+    await modelsFiber.await()
+    await modelsFiber.dispose()
+    const scope = createScope({ enabled: false, provider: '', model: '', concurrency: 2 })
+    let renderer!: ReactTestRenderer
+    try {
+      await act(async () => {
+        renderer = create(React.createElement(ModelCard, { scope, host: ctx, kind: 'scenes', defaultOpen: true }))
+      })
+      renderers.push(renderer)
+      const refreshBtn = renderer.root.findAllByType('button').find(btn => text(btn) === '刷新宿主模型列表')!
+      await act(async () => {
+        await refreshBtn.props.onClick()
+      })
+      expect(text(renderer.root)).toContain('宿主模型目录不可用')
+      expect(text(renderer.root)).not.toContain('without inject')
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 })
