@@ -14,8 +14,8 @@
     "test": "vitest --root ../.. run packages/core/tests"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.2-alpha.3",
-    "@deepseek-ai/dsh-user-questions": "0.4.0-alpha.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.4",
+    "@deepseek-ai/dsh-user-questions": "0.4.0-alpha.2",
     "@types/yauzl": "2.10.3",
     "@webnovel/drafting": "workspace:*",
     "@webnovel/polish": "workspace:*",

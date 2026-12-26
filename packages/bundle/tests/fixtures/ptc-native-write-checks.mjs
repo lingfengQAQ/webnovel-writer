@@ -10,7 +10,10 @@ export async function checkPtcNativeWrites({ root, book, workspace, ctx, service
   const { LlmAdapter, createUserMessage } = await import(host === undefined ? '@deepseek-ai/dsh-llm' : pathToFileURL(host.entry('@deepseek-ai/dsh-llm')).href)
   const { mountWritingPtcRoot, nativeToolRuntime } = await import(pathToFileURL(path.join(root, 'lib/webnovel.mjs')).href)
   await service('workspaceRegistry').create(workspace)
-  assert.equal(service('ptcRuntime').isolation, 'process')
+  const runtime = service('ptcRuntime')
+  assert.equal(runtime.isolation, 'process')
+  assert.equal(runtime.programFormat, 'scoped-repl')
+  assert.equal(runtime.retainsState, true)
   const ptcHost = await import(host ? pathToFileURL(host.entry('@deepseek-ai/dsh-tool-registry-ptc')).href : '@deepseek-ai/dsh-tool-registry-ptc')
 
   const bookId = 'loader-book'

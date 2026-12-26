@@ -12,6 +12,7 @@ import { useDirectoryWatch } from './watch'
 import type { OpenIndex } from './indexing'
 
 export interface StudyUI { readonly host: ClientHost; readonly store: EditorStore; readonly openIndex?: OpenIndex }
+type DirectoryUI = StudyUI & { sessionId: string; watchProtocol: StudyShelf['watchProtocol'] }
 
 const depthStyle = (depth: number) => ({ '--nw-depth': depth }) as React.CSSProperties
 const BADGE_TONES: Readonly<Record<string, TagTone>> = { 格式异常: 'danger', 待审稿: 'warning', 作者手改: 'warning', 工作中: 'warning' }
@@ -26,17 +27,19 @@ function Badge({ text }: { text: string }) {
   return <Tag className="nw-badge" tone={BADGE_TONES[text] ?? 'neutral'}>{text}</Tag>
 }
 
-function Tree({ sessionId, refValue, store, host, absolutePath, depth = 0 }: { sessionId: string; refValue: FileRef; store: EditorStore; host: ClientHost; absolutePath?: string; depth?: number }) {
-  useDirectoryWatch(host, sessionId, absolutePath, store)
+function Tree({ refValue, absolutePath, depth = 0, ...ui }: DirectoryUI & { refValue: FileRef; absolutePath?: string; depth?: number }) {
+  const { host, sessionId, store, watchProtocol } = ui
+  useDirectoryWatch(host, sessionId, absolutePath, store, watchProtocol)
   const state = useEditor(store, sessionId)
   const { value, error, loading } = useStudy<readonly TreeEntry[]>(sessionId, 'tree', { ref: refValue }, state.refresh)
   if (loading && !value) return <div className="nw-tree-skeleton" style={depthStyle(depth)} role="status" aria-label="读取中…"><span className="nw-tree-skeleton-line" /><span className="nw-tree-skeleton-line" /></div>
   if (error) return <p className="nw-error nw-tree-note" style={depthStyle(depth)} role="alert">{error}</p>
   if (!value?.length) return <p className="nw-empty nw-tree-note" style={depthStyle(depth)}>空目录</p>
-  return <ul className="nw-tree" style={depthStyle(depth)} aria-label={refValue.path || '文件目录'}>{value.map(entry => <TreeRow key={fileKey(entry.ref)} {...{ sessionId, entry, store, host, depth }} />)}</ul>
+  return <ul className="nw-tree" style={depthStyle(depth)} aria-label={refValue.path || '文件目录'}>{value.map(entry => <TreeRow key={fileKey(entry.ref)} {...ui} entry={entry} depth={depth} />)}</ul>
 }
 
-function TreeRow({ sessionId, entry, store, host, depth }: { sessionId: string; entry: TreeEntry; store: EditorStore; host: ClientHost; depth: number }) {
+function TreeRow({ entry, depth, ...ui }: DirectoryUI & { entry: TreeEntry; depth: number }) {
+  const { sessionId, store } = ui
   const [expanded, setExpanded] = useState(false)
   const state = useEditor(store, sessionId)
   const key = fileKey(entry.ref)
@@ -51,18 +54,18 @@ function TreeRow({ sessionId, entry, store, host, depth }: { sessionId: string; 
       {entry.badge ? <Badge text={entry.badge} /> : entry.name === '草稿区' ? <Badge text="工作中" /> : null}
     </button>
     {entry.error ? <small className="nw-error">{entry.error}</small> : null}
-    {entry.directory && expanded ? <Tree sessionId={sessionId} refValue={entry.ref} store={store} host={host} absolutePath={entry.absolutePath} depth={depth + 1} /> : null}
+    {entry.directory && expanded ? <Tree {...ui} refValue={entry.ref} absolutePath={entry.absolutePath} depth={depth + 1} /> : null}
   </li>
 }
 
-function Book({ sessionId, book, store, host, initial }: { sessionId: string; book: StudyShelf['books'][number]; store: EditorStore; host: ClientHost; initial: boolean }) {
+function Book({ book, initial, ...ui }: DirectoryUI & { book: StudyShelf['books'][number]; initial: boolean }) {
   const [expanded, setExpanded] = useState(initial)
   return <section className="nw-book">
     <button type="button" className="nw-book-row" aria-expanded={expanded} disabled={!!book.error} onClick={() => setExpanded(!expanded)}>
       <IconChevronRight size={14} className={`nw-chevron ${expanded ? 'nw-rotate' : ''}`} /><span className="nw-book-icon"><IconBook size={20} /></span>
       <span className="nw-book-description"><strong>{book.name}</strong><small>{book.error ?? book.progress}</small></span>
     </button>
-    {expanded && !book.error ? <Tree sessionId={sessionId} refValue={{ space: book.id, path: '' }} store={store} host={host} absolutePath={book.absolutePath} /> : null}
+    {expanded && !book.error ? <Tree {...ui} refValue={{ space: book.id, path: '' }} absolutePath={book.absolutePath} /> : null}
   </section>
 }
 
@@ -73,7 +76,8 @@ function StudyBrowser({ sessionId, store, host, openIndex, useSectionScroller }:
   const [search, setSearch] = useState('')
   useEffect(() => { const timer = window.setTimeout(() => setSearch(query.trim()), 200); return () => window.clearTimeout(timer) }, [query])
   const shelf = useStudy<StudyShelf>(sessionId, 'shelf', {}, state.refresh)
-  const watchError = useDirectoryWatch(host, sessionId, shelf.value?.workspace, store)
+  const ui = { host, sessionId, store, watchProtocol: shelf.value?.watchProtocol }
+  const watchError = useDirectoryWatch(host, sessionId, shelf.value?.workspace, store, ui.watchProtocol)
   const found = useStudy<{ entries: readonly TreeEntry[]; limited: boolean }>(sessionId, search ? 'search' : null, { query: search }, state.refresh)
   return <div className="nw-study">
     <div className="nw-search-row"><Input className="nw-search" icon={<IconSearch size={14} />} aria-label="搜索书名或文件" placeholder="搜索书名或文件…" value={query} onChange={event => setQuery(event.target.value)} />
@@ -94,10 +98,10 @@ function StudyBrowser({ sessionId, store, host, openIndex, useSectionScroller }:
         {found.value?.limited ? <p className="nw-empty">结果较多，请缩小搜索范围</p> : null}
       </> : shelf.value ? <>
         <div className="nw-section-title"><span>我的作品</span><span>{shelf.value.books.length}</span></div>
-        {shelf.value.books.map((book, index) => <Book key={book.id} sessionId={sessionId} book={book} store={store} host={host} initial={index === 0} />)}
+        {shelf.value.books.map((book, index) => <Book key={book.id} {...ui} book={book} initial={index === 0} />)}
         {!shelf.value.books.length ? <p className="nw-empty">当前工作范围还没有作品。可在对话中开始构想，或切换到已有书仓的工作区。</p> : null}
         <div className="nw-section-title"><span>共享资料</span></div>
-        {shelf.value.shared ? <Tree sessionId={sessionId} refValue={{ space: 'shared', path: '' }} store={store} host={host} absolutePath={shelf.value.workspace + '/书房'} /> : <p className={shelf.value.sharedError ? 'nw-error' : 'nw-empty'}>{shelf.value.sharedError ?? '当前书房暂无共享资料'}</p>}
+        {shelf.value.shared ? <Tree {...ui} refValue={{ space: 'shared', path: '' }} absolutePath={shelf.value.workspace + '/书房'} /> : <p className={shelf.value.sharedError ? 'nw-error' : 'nw-empty'}>{shelf.value.sharedError ?? '当前书房暂无共享资料'}</p>}
       </> : null}
     </div>
     {shelf.value ? <footer className="nw-workspace-path"><PathLabel path={shelf.value.workspace} /></footer> : null}

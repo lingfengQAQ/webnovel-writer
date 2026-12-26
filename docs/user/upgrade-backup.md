@@ -1,22 +1,22 @@
 # 备份、升级与卸载
 
-## 8.4.7：DSH 0.4.0-alpha.1 适配与清理旧兼容层
+## 8.4.8 的书稿预览和 DSH 适配
 
-本版全面适配 **DSH 0.4.0-alpha.1**。它适配新版多目录工作区环境、Cordis `:` 关联服务键名、React 19 和新版写作预设。同时移除面向 DSH 0.3.x 的历史兼容代码。可选的 `@linfengqaqtat/dsh-scriptor/ptc` 入口继续保留。更早版本见[版本对应表](install.md#dsh兼容范围与已验证版本)。Scriptor 插件包与 CLI 统一要求 Node.js `^24.22.3 || >=26.13.1`。桌面端内置 Node 24.22.3。书仓格式相对 8.4.5 无破坏性变化。**旧待定稿包须重新准备、重新核对，再提交定稿。**
+本版配套 **DSH 0.4.0-alpha.2**，适配新版目录监听接口。从 **打开方式** 选择 **Markdown** 可查看已保存的 Markdown。切换视图会保留当前编辑，关闭程序前仍需保存。升级插件不会改变书仓格式。**旧待定稿包须重新准备、重新核对，再提交定稿。**
 
 定稿批准会包含完整草稿留档清单。旧章节可先预览，再明确确认当前留档。安装不会替你确认历史半稿或未选用稿。
 
 ### 旧格式仍先检查
 
-Scriptor 8.4.7 配套 DSH 0.4.0-alpha.1。桌面端自带运行时。Scriptor 包与 CLI 均要求 Node.js `^24.22.3 || >=26.13.1`。
+Scriptor 8.4.8 配套 DSH 0.4.0-alpha.2。桌面端自带运行时。Scriptor 包与 CLI 均要求 Node.js `^24.22.3 || >=26.13.1`。
 旧线索和时间线正文补字段、旧记忆分类分节、旧特殊字符索引目标已退出正常读取。
 出现旧格式诊断时先备份，再运行书仓检查和整仓升级预览。核对原文差异、目标与依赖后才批准执行。
 格式升级前暂停写作和自动任务，保持Git干净且无写入锁或待处理事务。已核验的未完稿和过程工件可以保留，仍须整仓可升级。旧稿身份只凭同卷同名的唯一细纲或定稿证据转换；正文和版本保留。草稿的前后原文保存在本地维护收据，不进入Git。
 安装插件不会自动迁移书稿。失败续办不等于成功升级后的撤销；不要仅降级插件便假定数据已还原。
 
-## 8.4.7 的兼容范围
+## 8.4.8 的兼容范围
 
-8.4.7 已适配并验证 DSH 0.4.0-alpha.1。安装范围为 `>=0.4.0-alpha.1 <0.5.0-0`，允许后续 0.4 版本。不再向下兼容 DSH 0.3.x。更早版本见[版本对应表](install.md#dsh兼容范围与已验证版本)。实际验证仍按具体版本记录；遇到不兼容变更时会调整范围。
+8.4.8 已适配并验证 DSH 0.4.0-alpha.2。安装范围为 `>=0.4.0-alpha.1 <0.5.0-0`，允许后续 0.4 版本。不再向下兼容 DSH 0.3.x。更早版本见[版本对应表](install.md#dsh兼容范围与已验证版本)。实际验证仍按具体版本记录；遇到不兼容变更时会调整范围。
 
 停用写作支持时，正在运行的写作子任务不能发起新的工具调用。重新启用后，可以继续或重试该任务；不会自动重放失败操作。此前已接纳的调用仍按原执行器完成结算。
 
@@ -27,7 +27,7 @@ Scriptor 8.4.7 配套 DSH 0.4.0-alpha.1。桌面端自带运行时。Scriptor �
 > 经过 0.4 运行的 profile 和会话不能直接交回 0.3 DSH 打开。升级前先备份原 profile，或新建独立 profile 试用。
 
 1. 先按下文备份完整书仓和 profile。
-2. 安装配套的 DSH 0.4.0-alpha.1。
+2. 安装配套的 DSH 0.4.0-alpha.2。
 3. 更新已使用的插件，再完全退出并重启 DSH。
 4. 新建对话，在自定义预设中选择 **写作模式**，打开原工作区。
 5. 让主控检查书仓；遇到旧格式时预览整仓升级，核对差异后明确批准。
@@ -68,7 +68,7 @@ Scriptor 8.4.7 配套 DSH 0.4.0-alpha.1。桌面端自带运行时。Scriptor �
 
 ## 检索和桌宠要一起更新吗
 
-当前四包统一为 8.4.7。检索增强与桌宠同步升级至 DSH 0.4.0-alpha.1 与 React 19，功能保持不变。推荐同批验证的组合。
+当前四包统一为 8.4.8。检索增强与桌宠同步升级至 DSH 0.4.0-alpha.2 与 React 19，功能保持不变。推荐同批验证的组合。
 
 桌宠在 npm 上的处理，不再阻塞主包、检索和完整版发布。如果暂时查不到新版桌宠，可以稍后再更新，或使用 Release 里已校验的独立桌宠安装包。不必为了等待桌宠而暂停写作组件的升级。
 
@@ -79,7 +79,7 @@ Scriptor 8.4.7 配套 DSH 0.4.0-alpha.1。桌面端自带运行时。Scriptor �
 
 ## 旧包名迁移（8.0.0 起）
 
-8.0.0 起，旧的 webnovel-embedding-provider 更名为 @linfengqaqtat/dsh-scriptor-retrieval。旧的 @linfengqaqtat/dsh-whale-companion 更名为 @linfengqaqtat/dsh-scriptor-companion。本次安装包都是 8.4.7，配套 DSH 0.4.0-alpha.1。
+8.0.0 起，旧的 webnovel-embedding-provider 更名为 @linfengqaqtat/dsh-scriptor-retrieval。旧的 @linfengqaqtat/dsh-whale-companion 更名为 @linfengqaqtat/dsh-scriptor-companion。本次安装包都是 8.4.8，配套 DSH 0.4.0-alpha.2。
 
 > [!WARNING]
 > 不要同时启用旧包和新包。
@@ -114,13 +114,13 @@ Scriptor 8.4.7 配套 DSH 0.4.0-alpha.1。桌面端自带运行时。Scriptor �
 
 ```powershell
 # 按目标精确版本安装
-dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor@8.4.7
+dsh plugin --profile scriptor add @linfengqaqtat/dsh-scriptor@8.4.8
 dsh --profile scriptor --dump-config
 ```
 
 上面展示的是命令写法。更新时换成实际的目标版本。
 
-完整版请直接安装 `@linfengqaqtat/dsh-scriptor-full@8.4.7`。不要在保留完整版时另外安装主包。从单装转到 full，按 [切换步骤](install.md#从单装切换为完整版) 操作。切回单装时，先停机并移除 full，再安装所需的单包。
+完整版请直接安装 `@linfengqaqtat/dsh-scriptor-full@8.4.8`。不要在保留完整版时另外安装主包。从单装转到 full，按 [切换步骤](install.md#从单装切换为完整版) 操作。切回单装时，先停机并移除 full，再安装所需的单包。
 
 ## 回退
 

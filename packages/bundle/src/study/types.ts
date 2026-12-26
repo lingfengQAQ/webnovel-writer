@@ -23,6 +23,8 @@ export interface StudyBook {
 
 export interface StudyShelf {
   readonly workspace: string
+  /** The live host's local directory watch protocol, supplied by the HTTP adapter. */
+  readonly watchProtocol?: 'path' | 'location' | 'unavailable'
   readonly books: readonly StudyBook[]
   readonly shared: boolean
   readonly sharedError?: string

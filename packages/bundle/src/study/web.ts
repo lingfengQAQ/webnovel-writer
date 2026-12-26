@@ -1,13 +1,15 @@
 import { isLiveMainAgent, isWritingAgent } from '../agent-mode'
-import { canSwitchSessionWorkspace, sessionWorkspaceDirectory } from '../session-workspace'
+import { canSwitchSessionWorkspace, sessionHasRemoteHost, sessionWorkspaceDirectory } from '../session-workspace'
 import { AUTHOR_SAVE_SOURCE, EDITOR_REQUEST_SOURCE } from '../message-sources'
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-api-workspace-files'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import { boundContextSummary, createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { AuthorDocumentError, isFullyQualifiedPath } from '@webnovel/core'
 import { StudyService } from './service'
 import { readGraphPage, type GraphReaderRequest } from './graph-reader'
-import type { FileRef, StudySave } from './types'
+import type { FileRef, StudySave, StudyShelf } from './types'
 import { studyFileLink } from './links'
 import type { BookIndexManager } from '../indexing/manager'
 import type { IndexAction } from '@webnovel/core'
@@ -26,6 +28,26 @@ interface StudyAgent extends WorkflowAgent {
 
 export interface StudyWebRuntime {
   readonly agents: { get(id: string): StudyAgent | undefined }
+  get?(name: 'workspaceFiles'): unknown
+}
+
+/** Alpha.1 uses a path, alpha.2 a WorkspaceLocation. Inspect the live service instead of retrying failed streams. */
+async function directoryWatchProtocol(runtime: StudyWebRuntime, sessionId: string, signal: AbortSignal): Promise<NonNullable<StudyShelf['watchProtocol']>> {
+  try {
+    const files = runtime.get?.('workspaceFiles') as Pick<Context['workspaceFiles'], 'scopeOf'> | undefined
+    const scope: unknown = await files?.scopeOf(sessionId as SessionId, signal)
+    if (scope && typeof scope === 'object') {
+      if ('roots' in scope) {
+        const local = Array.isArray(scope.roots) && scope.roots.some(root => root?.host?.kind === 'local')
+        return local ? 'location' : 'unavailable'
+      }
+      if ('workspaceRoot' in scope && typeof scope.workspaceRoot === 'string') return 'path'
+    }
+  } catch {
+    // An unavailable file watcher must not hide the shelf or turn into a legacy watch.
+    signal.throwIfAborted()
+  }
+  return 'unavailable'
 }
 
 export const STUDY_API_PATH = '/api/webnovel/study/'
@@ -235,6 +257,7 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
       const sessionId = stringOf(input, 'sessionId')
       const agent = runtime.agents.get(sessionId)
       if (!agent || agent.id !== sessionId || !isLiveMainAgent(agent, runtime.agents)) throw new AuthorDocumentError('read-only', '请在当前主会话中打开书房')
+      if (sessionHasRemoteHost(agent)) throw new AuthorDocumentError('invalid-path', '当前会话已切换到远程主机，请切回本机后再打开书房')
       const cwd = sessionWorkspaceDirectory(agent)
       if (!cwd || !isFullyQualifiedPath(cwd)) throw new AuthorDocumentError('invalid-path', '当前会话没有有效工作范围')
       const requireExpectedPath = canSwitchSessionWorkspace(agent)
@@ -261,7 +284,7 @@ export function createStudyHandler(runtime: StudyWebRuntime, indexing?: BookInde
           value = await indexing.control(service.indexBook(stringOf(input, 'space')), stringOf(input, 'action') as IndexAction, sessionId, input['chapter'] as number | undefined)
           break
         }
-        case 'shelf': value = service.shelf(); break
+        case 'shelf': value = { ...service.shelf(), watchProtocol: await directoryWatchProtocol(runtime, sessionId, request.signal) }; break
         case 'tree': value = service.tree(refOf(input)); break
         case 'read': value = service.read(refOf(input)); break
         case 'draft-review-status': value = service.draftReviewStatus(refOf(input), stringOf(input, 'hash')); break
@@ -356,8 +379,10 @@ export function attachStudyWeb(ctx: Context, indexing?: BookIndexManager, editor
     const readChild: WorkflowChildReader = (childId, settledAt, signal) => readWorkflowChild(scope, workflow, childId, settledAt, signal)
     const handler = createStudyHandler(scope, indexing, workflow, editorRequests, agent => isWritingAgent(agent as { ctx?: unknown }), readChild,
       (agent, name, signal) => resolveWorkflowChild(scope, agent, name, signal))
+    // Host and browser both augment Context.connection in the combined type check.
+    const connection = scope.connection as typeof scope.connection & Pick<HostConnectionHandle, 'fetch'>
     for (const method of METHODS) {
-      scope.connection.fetch.register({ path: STUDY_API_PATH + method, methods: ['POST'], requestBody: 'streaming', fetch: handler })
+      connection.fetch.register({ path: STUDY_API_PATH + method, methods: ['POST'], requestBody: 'streaming', fetch: handler })
     }
   })
 }

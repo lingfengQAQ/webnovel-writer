@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "repository": "https://github.com/deepseek-ai/deepseek-harness",
   "source": {
-    "tag": "dsh-v0.4.0-alpha.1",
-    "commit": "e018ed8b99eca2bef24dcd5299146e4e9ab002c4",
-    "version": "0.4.0-alpha.1",
+    "tag": "dsh-v0.4.0-alpha.2",
+    "commit": "22f5e5ba5fe4990824a6d5101e75d752763d9ac0",
+    "version": "0.4.0-alpha.2",
     "sessionFormat": 4,
-    "publishedAt": "2026-12-23T13:50:08Z"
+    "publishedAt": "2026-12-26T07:14:45Z"
   },
   "validationSources": [
     {
@@ -15,18 +15,25 @@
       "version": "0.4.0-alpha.1",
       "sessionFormat": 4,
       "packageManager": "pnpm@11.28.5"
+    },
+    {
+      "tag": "dsh-v0.4.0-alpha.2",
+      "commit": "22f5e5ba5fe4990824a6d5101e75d752763d9ac0",
+      "version": "0.4.0-alpha.2",
+      "sessionFormat": 4,
+      "packageManager": "pnpm@11.28.5"
     }
   ],
   "registry": {
-    "version": "0.4.0-alpha.1",
+    "version": "0.4.0-alpha.2",
     "sessionFormat": 4,
-    "checkedAt": "2026-12-24",
+    "checkedAt": "2026-12-26",
     "sourceVersionPublished": true,
     "sourceDistTag": "alpha",
     "distTags": {
-      "latest": "0.3.0-rc.4",
+      "latest": "0.3.0-rc.5",
       "next": "0.3.0-rc.5",
-      "alpha": "0.4.0-alpha.1"
+      "alpha": "0.4.0-alpha.2"
     }
   },
   "compatibility": {
@@ -37,7 +44,8 @@
     "nodeRange": "^24.22.3 || >=26.13.1",
     "policy": "Allow compatible releases in the 0.4 series from the validated minimum; retest each adopted baseline.",
     "testedVersions": [
-      "0.4.0-alpha.1"
+      "0.4.0-alpha.1",
+      "0.4.0-alpha.2"
     ],
     "cordisRange": ">=4.2.2-alpha.3 <5.0.0-0",
     "reactRange": "^19.0.0"

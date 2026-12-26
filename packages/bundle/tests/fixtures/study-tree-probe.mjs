@@ -67,9 +67,8 @@ for (let index = 0; index < 20; index++) put(`01目录A/行${String(index).padSt
 async function openSession(page) {
   await page.goto(url)
   const welcome = page.getByRole('button', { name: '继续', exact: true })
-  await welcome.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
-  if (await welcome.isVisible()) { await welcome.click(); await welcome.waitFor({ state: 'hidden' }) }
-  await page.getByRole('tab', { name: '书房', exact: true }).waitFor()
+  await page.addLocatorHandler(welcome, () => welcome.click(), { times: 1 })
+  await page.getByRole('tab', { name: '书房', exact: true }).waitFor({ timeout: 30000 })
   await page.getByRole('tab', { name: '工作区', exact: true }).click()
   const group = page.locator('[role="treeitem"][aria-expanded]').filter({ has: page.getByText('S5 临时验收书房', { exact: true }) })
   await group.waitFor()
