@@ -184,6 +184,13 @@ describe('原生文档打开与拦截（desktopFiles.open）', () => {
     await expect(desktopFiles.open({ path: '/other/readme.md' })).resolves.toEqual({ ok: true, value: { opened: true, native: 'desktop' } })
     expect(originalDesktopOpen).toHaveBeenCalledTimes(3)
 
+    // Never resolve a non-local coordinate against a same-named local manuscript.
+    openResolved.mockClear()
+    const remoteFile = { path: '/book/契约.md', hostId: 'elsewhere' }
+    await expect(desktopFiles.open(remoteFile)).resolves.toEqual({ ok: true, value: { opened: true, native: 'desktop' } })
+    expect(originalDesktopOpen).toHaveBeenCalledWith(remoteFile, undefined)
+    expect(openResolved).not.toHaveBeenCalled()
+
     for (const dispose of disposers) dispose()
     expect(desktopFiles.open).toBe(originalDesktopOpen)
   })

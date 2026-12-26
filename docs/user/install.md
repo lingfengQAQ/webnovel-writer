@@ -1,8 +1,8 @@
-# 安装 Scriptor 8.4.7
+# 安装 Scriptor 8.4.8
 
-本版配套 **DSH 0.4.0-alpha.1**。不再兼容 0.3.x。更早版本见下方对应表。先安装桌面端，再在 DSH 里安装插件。
+本版配套 **DSH 0.4.0-alpha.2**。不再兼容 0.3.x。更早版本见下方对应表。先安装桌面端，再在 DSH 里安装插件。
 
-Scriptor 8.4.7 已全面适配 DSH **0.4.0-alpha.1**。安装范围涵盖 0.4.0-alpha.1 起的 0.4 系列版本。0.5 系列需重新适配。版本范围放宽不代表每个未来版本都已验证。Scriptor 插件包与 DSH 0.4.0-alpha.1 CLI 统一要求 Node.js `^24.22.3 || >=26.13.1`。桌面端自带 Node 24.22.3 运行时。
+Scriptor 8.4.8 已全面适配 DSH **0.4.0-alpha.2**。安装范围涵盖 0.4.0-alpha.1 起的 0.4 系列版本。0.5 系列需重新适配。版本范围放宽不代表每个未来版本都已验证。Scriptor 插件包与 DSH 0.4.0-alpha.2 CLI 统一要求 Node.js `^24.22.3 || >=26.13.1`。桌面端自带 Node 24.22.3 运行时。
 
 > [!NOTE]
 > 桌面端自带运行时。
@@ -15,7 +15,7 @@ Scriptor 8.4.7 已全面适配 DSH **0.4.0-alpha.1**。安装范围涵盖 0.4.0-
 ## 1. 打开插件管理
 
 1. 启动新版本前先备份原 profile 与作品，或新建独立 profile。
-2. 从 [DSH 官网](https://www.deepseek.com/harness/) 安装 **DSH 0.4.0-alpha.1**。
+2. 从 [DSH 官网](https://www.deepseek.com/harness/) 安装 **DSH 0.4.0-alpha.2**。
    成功时，桌面端可以打开。
 3. 在侧栏选择 **插件**。
 4. 点击 **添加插件**。
@@ -38,14 +38,14 @@ Scriptor 8.4.7 已全面适配 DSH **0.4.0-alpha.1**。安装范围涵盖 0.4.0-
 1. 在输入框粘贴下表中的完整标识。
 2. 核对预览里的包名、版本和来源。
 3. 确认安装。
-   成功时，预览中的版本是 8.4.7。
+   成功时，预览中的版本是 8.4.8。
 
 | 插件 | 输入框内容 | 用途 |
 | --- | --- | --- |
-| 写作工作台 | `@linfengqaqtat/dsh-scriptor@8.4.7` | 书房、设计、写章、审读、定稿与导出 |
-| 检索增强（可选） | `@linfengqaqtat/dsh-scriptor-retrieval@8.4.7` | 嵌入、场景识别、重排和图谱抽取，分别配置和启用 |
-| 鲸鱼娘（可选） | `@linfengqaqtat/dsh-scriptor-companion@8.4.7` | 窗口内陪伴及会话状态反馈 |
-| 完整版 | `@linfengqaqtat/dsh-scriptor-full@8.4.7` | 同时安装写作工作台与检索增强 |
+| 写作工作台 | `@linfengqaqtat/dsh-scriptor@8.4.8` | 书房、设计、写章、审读、定稿与导出 |
+| 检索增强（可选） | `@linfengqaqtat/dsh-scriptor-retrieval@8.4.8` | 嵌入、场景识别、重排和图谱抽取，分别配置和启用 |
+| 鲸鱼娘（可选） | `@linfengqaqtat/dsh-scriptor-companion@8.4.8` | 窗口内陪伴及会话状态反馈 |
+| 完整版 | `@linfengqaqtat/dsh-scriptor-full@8.4.8` | 同时安装写作工作台与检索增强 |
 
 正式版优先选择官方npm。
 
@@ -59,7 +59,7 @@ Scriptor 8.4.7 已全面适配 DSH **0.4.0-alpha.1**。安装范围涵盖 0.4.0-
 2. 应用变更。如果页面要求重启，按上面的方式完全退出后再打开。
    成功时，已安装列表符合下面的结果。
 
-- **写作工作台**：包名正确，版本为 8.4.7。启用后可以打开书房。
+- **写作工作台**：包名正确，版本为 8.4.8。启用后可以打开书房。
 - **检索增强**：可以找到嵌入、场景识别、重排和图谱抽取配置。它们默认关闭。基础写作不必先填写这些项目。
 - **鲸鱼娘**：界面出现角色。隐藏之后，可以从对应设置里恢复。
 
@@ -79,11 +79,12 @@ Scriptor 8.4.7 已全面适配 DSH **0.4.0-alpha.1**。安装范围涵盖 0.4.0-
 
 ## DSH兼容范围与已验证版本
 
-8.4.7 允许 `>=0.4.0-alpha.1 <0.5.0-0`。开发与验证基线是 DSH **0.4.0-alpha.1**。更早版本按下表选择。版本对应如下：
+8.4.8 允许 `>=0.4.0-alpha.1 <0.5.0-0`。开发与验证基线是 DSH **0.4.0-alpha.2**。更早版本按下表选择。版本对应如下：
 
 | DSH 版本 | 配套 Scriptor |
 | --- | --- |
-| 0.4.0-alpha.1 | 8.4.7 |
+| 0.4.0-alpha.2 | 8.4.8 |
+| 0.4.0-alpha.1 | 8.4.8 或 8.4.7 |
 | 0.3.0-rc.1（及 0.3.x） | 8.4.6 |
 | 0.2.3-alpha.4 | 8.4.5 |
 | 0.2.2-rc.5 | 8.4.5（兼任 8.4.3 基线） |
@@ -109,7 +110,7 @@ DSH 接口会随版本变化。更高的 DSH 版本不代表已经兼容。
 > 不要让完整版和单独安装的包同时存在。
 
 1. 移除当前profile中单独安装的写作与检索入口。
-2. 安装 `@linfengqaqtat/dsh-scriptor-full@8.4.7`。
+2. 安装 `@linfengqaqtat/dsh-scriptor-full@8.4.8`。
 3. 核对主包与检索各只有一个有效入口，再重启。
 
 切回单装时，先移除full，再安装需要的单包。卸载不删除书仓和凭据，仍应保留切换前的备份。
@@ -135,7 +136,7 @@ DSH 接口会随版本变化。更高的 DSH 版本不代表已经兼容。
 
 0.1.0-preview.7 / 旧提供方 0.0.9 对应 DSH 0.1.7-rc.2。8.3.2 对应 DSH 0.2.1-rc.3。旧版资料留在相应的 Release。不要把一个版本的说明套到另一个 DSH 上。
 
-[下载本版及校验和](https://github.com/lingfengQAQ/webnovel-writer/releases/tag/scriptor-v8.4.7) · [配置教程](configuration.md) · [故障排查](troubleshooting.md) · [维护者命令行安装](../maintenance/cli-install.md)
+[下载本版及校验和](https://github.com/lingfengQAQ/webnovel-writer/releases/tag/scriptor-v8.4.8) · [配置教程](configuration.md) · [故障排查](troubleshooting.md) · [维护者命令行安装](../maintenance/cli-install.md)
 
 ## 平台与测试范围
 
@@ -144,4 +145,4 @@ DSH 接口会随版本变化。更高的 DSH 版本不代表已经兼容。
 | Windows | Node 24.22.3 测试验证；含构建、类型检查与实装验证 |
 | Linux | Ubuntu 构建和全量测试是必需检查；通过后才允许合入发行源码 |
 
-Windows 与 Linux CI 均在 Node 24.22.3 下运行。Scriptor 插件包与 DSH 0.4.0-alpha.1 CLI 均要求 Node.js `^24.22.3 || >=26.13.1`。Linux 检查失败也会阻塞合入。具体配置见 [CI 验证说明](../maintenance/ci.md)。
+Windows 与 Linux CI 均在 Node 24.22.3 下运行。Scriptor 插件包与 DSH 0.4.0-alpha.2 CLI 均要求 Node.js `^24.22.3 || >=26.13.1`。Linux 检查失败也会阻塞合入。具体配置见 [CI 验证说明](../maintenance/ci.md)。

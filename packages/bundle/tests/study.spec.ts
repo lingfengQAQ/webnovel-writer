@@ -108,6 +108,7 @@ async function serve(
   editorRequests = new EditorRequestHub(),
   policy?: { resolve(): { workspaceRoot: string } },
   workingDirectory?: { get(): string },
+  workspaceFiles?: { scopeOf(id: string, signal: AbortSignal): Promise<unknown> },
 ) {
   const agent = {
     id: 'main', status: 'idle' as string, session: { header: { cwd: root } }, followup,
@@ -116,6 +117,7 @@ async function serve(
   const child = { ...agent, id: 'child', session: { header: { cwd: root, origin: 'subagent' } } }
   const runtime: StudyWebRuntime = {
     agents: { get: id => id === 'main' ? agent : id === 'child' ? child : undefined },
+    get: name => name === 'workspaceFiles' ? workspaceFiles : undefined,
   }
   const handler = createStudyHandler(runtime, indexing, undefined, editorRequests)
   const base = 'http://127.0.0.1'
@@ -129,6 +131,23 @@ async function serve(
 }
 
 describe('已通过宿主认证的书房 Fetch 保存和原生通知入口', () => {
+  it('只按宿主当前文件服务声明监听协议，探测失败时保留书架', async () => {
+    const scopeOf = vi.fn()
+      .mockResolvedValueOnce({ sessionId: 'main', roots: [{ host: { kind: 'local' }, rootDir: root }] })
+      .mockResolvedValueOnce({ sessionId: 'main', workspaceRoot: root })
+      .mockResolvedValueOnce({ sessionId: 'main', roots: [{ host: { kind: 'exec-host', id: 'other' }, rootDir: root }] })
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('host unavailable'))
+    const { post } = await serve(undefined, undefined, undefined, undefined, undefined, { scopeOf })
+    for (const expected of ['location', 'path', 'unavailable', 'unavailable', 'unavailable']) {
+      const { status, body } = await post('shelf', { watchProtocol: 'path' })
+      expect(status).toBe(200)
+      expect(body.value).toMatchObject({ watchProtocol: expected, workspace: root, books: expect.any(Array) })
+    }
+    expect(scopeOf).toHaveBeenCalledWith('main', expect.any(AbortSignal))
+    expect(scopeOf).toHaveBeenCalledTimes(5)
+  })
+
   it('送审预检按同章元数据版本而非文件名，只读快照不替代锁内冲突检查', async () => {
     const { post, followup } = await serve(), service = new StudyService(root)
     const directory = '草稿区/草稿/卷01-开篇', ref = { space: 'book:fog', path: `${directory}/稿12.md` }
@@ -240,6 +259,27 @@ describe('已通过宿主认证的书房 Fetch 保存和原生通知入口', () 
     expect((await wdServed.post('save', { ref, hash: original.hash, body: '无路径不得写入', operationId: 'wd-missing-workspace-path' })).status).toBe(400)
     expect((await wdServed.post('save', { ref, expectedPath: next.absolutePath, hash: original.hash, body: '旧路径不得写入', operationId: 'wd-stale-workspace-path' })).status).toBe(409)
     expect((await wdServed.post('save', { ref, expectedPath: original.absolutePath, hash: original.hash, body: '当前路径允许写入', operationId: 'wd-current-workspace-path' })).status).toBe(200)
+  })
+  it('执行主机切到远程后不能读写同路径的本机书稿，切回本机后恢复', async () => {
+    let remote = false
+    const directories = { get: () => root, host: () => remote ? { id: 'remote', cwd: root } : undefined }
+    const policy = { resolve: () => ({ workspaceRoot: root }) }
+    const { post, followup } = await serve(vi.fn(), undefined, undefined, policy, directories)
+    const ref = { space: 'book:fog', path: '作品契约/契约.md' }
+    const original = new StudyService(root).read(ref)
+    expect((await post('read', { ref })).status).toBe(200)
+    remote = true
+    for (const method of ['shelf', 'resolve', 'read', 'save']) {
+      const response = await post(method, { ref, path: original.absolutePath, expectedPath: original.absolutePath,
+        hash: original.hash, body: '不得覆盖本机文件', operationId: 'remote-host-save' })
+      expect(response.status, method).toBe(400)
+      expect(response.body.error).toContain('远程主机')
+    }
+    expect(followup).not.toHaveBeenCalled()
+    remote = false
+    const restored = await post('read', { ref })
+    expect(restored.status).toBe(200)
+    expect(restored.body.value).toMatchObject({ hash: original.hash, body: original.body })
   })
   it('rc.3没有roots时只接纳确切存活的普通会话，普通fork不按parentSession误拒', async () => {
     const main = { id: 'main', session: { header: { cwd: root } }, followup: vi.fn() }

@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-connection'
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { DEFAULT_CREDENTIAL, resolveSettings, type EmbeddingSettings } from './config'
 import { EmbeddingError, HttpEmbeddingProvider } from './http'
@@ -9,7 +9,9 @@ export function attachDiscovery(ctx: Context): void {
   ctx.inject(['connection'], scope => {
     const clients = new Set<HttpEmbeddingProvider>()
     scope.effect(() => () => Promise.allSettled([...clients].map(client => client.close())), 'webnovel embeddings: discovery requests')
-    scope.connection.fetch.register({
+    // Host and browser both augment Context.connection in the combined type check.
+    const connection = scope.connection as typeof scope.connection & Pick<HostConnectionHandle, 'fetch'>
+    connection.fetch.register({
       path: '/api/webnovel/embeddings', methods: ['POST'], requestBody: 'buffered',
       fetch: async request => {
         let client: HttpEmbeddingProvider | undefined

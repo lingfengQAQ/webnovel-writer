@@ -402,12 +402,16 @@ try {
     }
   })
   await check('同一会话恢复后重新装机', async () => {
-    const previous = await createPresetAgent(service('agents'), { sessionId: 'loader-resume', meta: { cwd: workspace } })
+    const registry = service('agents')
+    const previous = await createPresetAgent(registry, { sessionId: 'loader-resume', meta: { cwd: workspace } })
+    assert.equal(registry.get('loader-resume'), previous.agent)
     assert.equal(schemas(previous.agent).length, toolCatalog.business.length)
     await service('sessionPersistence').flush()
     await previous.dispose()
-    const resumed = await resumePresetAgent(service('agents'), { resumeSessionId: 'loader-resume' })
+    assert.equal(registry.get('loader-resume'), undefined)
+    const resumed = await resumePresetAgent(registry, { resumeSessionId: 'loader-resume' })
     try {
+      assert.equal(registry.get('loader-resume'), resumed.agent)
       assert.equal(schemas(resumed.agent).length, toolCatalog.business.length)
       assert.match((await presentation(resumed.agent)).status[0].text, /【工作区总览】/)
     }

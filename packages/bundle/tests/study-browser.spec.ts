@@ -5,6 +5,7 @@ import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
 import { WorkspaceStudyTabs } from '../src/client/browser'
 import { createEditorStore } from '../src/client/store'
 import type { ClientHost } from '../src/client/host'
+import type { StudyShelf } from '../src/study/types'
 
 type Frame = { kind: 'ready' } | { kind: 'change'; change: { absolutePath: string } }
 const entry = (path: string, directory = false) => ({ ref: { space: 'book:a', path }, name: path.split('/').at(-1)!, directory, draft: false, absolutePath: '/w/甲/' + path })
@@ -16,17 +17,20 @@ const shelf = { workspace: '/w', books: [{ id: 'book:a', name: '甲', progress: 
 const renderers: ReactTestRenderer[] = []
 let hold: Set<string>
 let held: (() => void)[]
-let streams: { name: string; push(frame: Frame): void }[]
+let streams: { sessionId: string; target: unknown; signal: AbortSignal; push(frame: Frame): void }[]
+let watchProtocol: StudyShelf['watchProtocol']
+let watchFailure: boolean
 
 beforeEach(() => {
   hold = new Set(); held = []; streams = []
+  watchProtocol = 'location'; watchFailure = false
   vi.stubGlobal('window', { setTimeout, clearTimeout, addEventListener() {}, removeEventListener() {} })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     const method = url.split('/').at(-1)!
     const body = JSON.parse(init.body as string) as { ref?: { path: string } }
     const key = method === 'tree' ? 'tree:' + body.ref!.path : method
     if (hold.has(key)) await new Promise<void>(resolve => held.push(resolve))
-    const value = method === 'shelf' ? shelf : method === 'tree' ? trees[body.ref!.path] : []
+    const value = method === 'shelf' ? { ...shelf, watchProtocol } : method === 'tree' ? trees[body.ref!.path] : []
     return new Response(JSON.stringify({ ok: true, value }), { status: 200 })
   }))
 })
@@ -37,19 +41,26 @@ afterEach(async () => {
 
 function remote() {
   return {
-    workspaceFiles: { changes() { throw new Error('not used') } },
-    $stream<T>({ name }: { name: string }) {
-      const queue: T[] = []
-      let wake: (() => void) | undefined, done = false
-      streams.push({ name, push(frame) { queue.push(frame as T); wake?.() } })
+    workspaceFiles: {
+      async *changes(sessionId: string, target: unknown, signal: AbortSignal) {
+        const queue: Frame[] = []
+        let wake: (() => void) | undefined
+        streams.push({ sessionId, target, signal, push(frame) { queue.push(frame); wake?.() } })
+        if (watchFailure) throw new Error('workspace-file/host-not-authorized')
+        signal.addEventListener('abort', () => wake?.(), { once: true })
+        while (!signal.aborted) {
+          if (queue.length) yield queue.shift()!
+          else await new Promise<void>(resolve => { wake = resolve })
+        }
+      },
+    },
+    $stream<T>({ open }: { open(signal: AbortSignal): AsyncIterable<T> }) {
+      const abort = new AbortController()
       return {
         async *[Symbol.asyncIterator]() {
-          while (!done) {
-            if (queue.length) yield { value: queue.shift()!, accept() {} }
-            else await new Promise<void>(resolve => { wake = resolve })
-          }
+          for await (const value of open(abort.signal)) yield { value, accept() {} }
         },
-        async dispose() { done = true; wake?.() },
+        async dispose() { abort.abort() },
       }
     },
   }
@@ -70,6 +81,36 @@ const row = (renderer: ReactTestRenderer, name: string) => renderer.root.findAll
 const release = async () => { hold.clear(); for (const resolve of held.splice(0)) resolve(); await wait(); await wait() }
 
 describe('书房文件树', () => {
+  it.each(['location', 'path'] as const)('按宿主声明的 %s 协议监听书架及展开目录，折叠后释放', async protocol => {
+    watchProtocol = protocol
+    const renderer = await mount()
+    const target = (path: string) => protocol === 'location' ? { path } : path
+    expect(streams.map(stream => stream.target)).toEqual(expect.arrayContaining([target('/w'), target('/w/甲')]))
+    await act(async () => { row(renderer, '卷01')!.props.onClick() })
+    const sub = streams.at(-1)!
+    expect(sub.sessionId).toBe('s')
+    expect(sub.target).toStrictEqual(target('/w/甲/卷01'))
+    expect(sub.signal.aborted).toBe(false)
+    await act(async () => { row(renderer, '卷01')!.props.onClick() })
+    expect(sub.signal.aborted).toBe(true)
+  })
+
+  it('监听能力不明时保留书架和手动刷新，不猜测协议', async () => {
+    watchProtocol = 'unavailable'
+    const renderer = await mount()
+    expect(text(renderer.root)).toContain('目录自动刷新暂不可用，请手动刷新')
+    expect(row(renderer, '设定.md')).toBeDefined()
+    expect(streams).toHaveLength(0)
+  })
+
+  it('监听被拒绝不降级为旧版路径重试', async () => {
+    watchFailure = true
+    const renderer = await mount()
+    expect(text(renderer.root)).toContain('目录自动刷新暂不可用，请手动刷新')
+    expect(streams).toHaveLength(2)
+    expect(streams.map(stream => stream.target)).toEqual(expect.arrayContaining([{ path: '/w' }, { path: '/w/甲' }]))
+  })
+
   it('首次读取书房时才显示顶部提示', async () => {
     hold.add('shelf')
     const renderer = await mount()

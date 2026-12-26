@@ -3,7 +3,16 @@ import { isFullyQualifiedPath } from '@webnovel/core'
 interface WorkspaceSession { readonly header?: { readonly cwd?: string } }
 interface WorkspaceServices {
   get(name: 'sandboxPolicy'): { resolve(request: { session: WorkspaceSession }): { workspaceRoot: string } } | undefined
-  get(name: 'workingDirectory'): { get(session: WorkspaceSession): string } | undefined
+  get(name: 'workingDirectory'): {
+    get(session: WorkspaceSession): string
+    host?(session: WorkspaceSession): { readonly id: string; readonly cwd: string } | undefined
+  } | undefined
+}
+
+/** The local sandbox root remains available to file guards even while the session targets a remote host. */
+export function sessionHasRemoteHost(agent: { ctx?: unknown; session: WorkspaceSession }): boolean {
+  const context = agent.ctx as Partial<WorkspaceServices> | undefined
+  return context?.get?.('workingDirectory')?.host?.(agent.session) != null
 }
 
 export function canSwitchSessionWorkspace(agent?: { ctx?: unknown; session?: WorkspaceSession }): boolean {

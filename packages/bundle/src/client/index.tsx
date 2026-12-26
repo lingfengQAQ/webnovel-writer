@@ -210,7 +210,7 @@ export function installNativeOpenInterceptors(
     const wrap = (fallback: NativeOpenFn): NativeOpenFn => async (request: NativeOpenRequest, signal?: AbortSignal) => {
       // Explicit desktop actions (e.g. "Show in folder" reveal or external app handoff) and callbacks retained past disposal must bypass the in-app editor.
       const activeMount = latestActiveMount(mounts)
-      if (!activeMount || request.action !== undefined || request.application !== undefined) {
+      if (!activeMount || request.hostId !== undefined || request.action !== undefined || request.application !== undefined) {
         return fallback(request, signal)
       }
       const id = mainSessionOf(activeMount.host)

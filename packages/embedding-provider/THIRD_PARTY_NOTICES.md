@@ -6,10 +6,10 @@ Shared DSH/React peers are provided by the host and are not included in this bun
 
 | Component | Version | License | Text |
 | --- | --- | --- | --- |
-| @deepseek-ai/cosmokit | 1.10.2-alpha.3 | MIT | [Original notices](licenses/deepseek-ai__cosmokit--1.10.2-alpha.3.txt) |
-| @deepseek-ai/dsh-brand | 0.4.0-alpha.1 | MIT | [Original notices](licenses/deepseek-ai__dsh-brand--0.4.0-alpha.1.txt) |
-| @deepseek-ai/dsh-credentials | 0.4.0-alpha.1 | MIT | [Original notices](licenses/deepseek-ai__dsh-credentials--0.4.0-alpha.1.txt) |
-| @deepseek-ai/dsh-launch-environment | 0.4.0-alpha.1 | MIT | [Original notices](licenses/deepseek-ai__dsh-launch-environment--0.4.0-alpha.1.txt) |
-| @deepseek-ai/schemastery | 3.20.2-alpha.3 | MIT | [Original notices](licenses/deepseek-ai__schemastery--3.20.2-alpha.3.txt) |
+| @deepseek-ai/cosmokit | 1.10.2-alpha.4 | MIT | [Original notices](licenses/deepseek-ai__cosmokit--1.10.2-alpha.4.txt) |
+| @deepseek-ai/dsh-brand | 0.4.0-alpha.2 | MIT | [Original notices](licenses/deepseek-ai__dsh-brand--0.4.0-alpha.2.txt) |
+| @deepseek-ai/dsh-credentials | 0.4.0-alpha.2 | MIT | [Original notices](licenses/deepseek-ai__dsh-credentials--0.4.0-alpha.2.txt) |
+| @deepseek-ai/dsh-launch-environment | 0.4.0-alpha.2 | MIT | [Original notices](licenses/deepseek-ai__dsh-launch-environment--0.4.0-alpha.2.txt) |
+| @deepseek-ai/schemastery | 3.20.2-alpha.4 | MIT | [Original notices](licenses/deepseek-ai__schemastery--3.20.2-alpha.4.txt) |
 
 The release includes source materials and a manifest for these bundled components. Build from the corresponding public source tag with the lockfile.

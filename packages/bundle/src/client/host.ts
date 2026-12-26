@@ -57,6 +57,8 @@ export interface ClientHost {
 
 export interface NativeOpenRequest {
   readonly path: string
+  /** A non-local resource must never resolve as a same-named file in the local study. */
+  readonly hostId?: string
   readonly action?: string
   readonly application?: unknown
 }

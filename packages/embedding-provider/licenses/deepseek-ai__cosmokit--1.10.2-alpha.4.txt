@@ -1,4 +1,4 @@
-@deepseek-ai/schemastery@3.20.2-alpha.3
+@deepseek-ai/cosmokit@1.10.2-alpha.4
 SPDX: MIT
 Repository: git+https://github.com/deepseek-ai/deepseek-harness.git
 
