@@ -2,8 +2,10 @@ packages:
   - packages/*
 # core ↔ review 循环 devDeps 为历史结构（测试互相引用夹具），沿用 pnpm 9 的任意顺序执行
 ignoreWorkspaceCycles: true
-# GHSA-68fv-2mgg-jv7q: keep the test toolchain on the patched source-map parser.
 overrides:
+  # GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525 in the DSH development SDK.
+  '@deepseek-ai/dsh-api-gateway>ws': '8.23.4'
+  # GHSA-68fv-2mgg-jv7q: keep the test toolchain on the patched source-map parser.
   'source-map-js@<1.2.2': '1.2.2'
   # GHSA-587h-7wmj-h5pm, GHSA-p4f5-76q4-ffq7: patch the existing Vite 8.3 test-toolchain resolution.
   'vite@>=8.3.0 <8.3.7': '8.3.7'
