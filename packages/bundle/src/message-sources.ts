@@ -1,12 +1,11 @@
-import type { ContextFormed, MessageSource } from '@deepseek-ai/dsh-llm'
+// The first 0.4 SDKs only export ContextFormed from the root entry.
+import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import type { MessageSource } from '@deepseek-ai/dsh-llm/types'
+import { AUTHOR_SAVE_SOURCE, DRAFT_LENGTH_SOURCE, EDITOR_REQUEST_SOURCE, MEMORY_CATALOG_SOURCE } from './message-source-kinds'
 
-// Match the producer names emitted by DSH's native V3-to-V4 reader.
-export const MEMORY_CATALOG_SOURCE = 'plugin:webnovel-memory-catalog'
-export const AUTHOR_SAVE_SOURCE = 'plugin:webnovel'
-export const EDITOR_REQUEST_SOURCE = 'plugin:webnovel-editor'
-export const DRAFT_LENGTH_SOURCE = 'plugin:webnovel-draft-length'
+export * from './message-source-kinds'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'plugin:webnovel-memory-catalog': { kind: typeof MEMORY_CATALOG_SOURCE } & ContextFormed
     'plugin:webnovel': { kind: typeof AUTHOR_SAVE_SOURCE; documentPath?: string } & ContextFormed

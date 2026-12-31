@@ -1,11 +1,11 @@
 # 维护者命令行安装与包名迁移
 
-新手使用 [DSH 插件管理页面](../user/install.md)。本页供维护已有 Web profile 或离线包的用户使用，配套 **DSH 0.4.0-alpha.2**（兼容范围 `>=0.4.0-alpha.1 <0.5.0-0`；DSH `0.3.x` 请固定 `8.4.6`，更早版本见[版本对应表](../user/install.md#dsh兼容范围与已验证版本)）。
+新手使用 [DSH 插件管理页面](../user/install.md)。本页供维护已有 Web profile 或离线包的用户使用，配套 **DSH 0.4.0-rc.2**（兼容范围 `>=0.4.0-alpha.1 <0.5.0-0`；DSH `0.3.x` 请固定 `8.4.6`，更早版本见[版本对应表](../user/install.md#dsh兼容范围与已验证版本)）。
 
 > [!WARNING]
-> DSH `0.4.0-alpha.2` 会将工作区存储升级为 v3 并在会话日志中写入 `environment/change` 事件，运行过的 profile 无法直接回退给 `0.3.x` 宿主。升级或验证前务必先备份，或新建独立 profile。
+> DSH `0.4.0-rc.2` 会将工作区存储升级为 v3 并在会话日志中写入 `environment/change` 事件，运行过的 profile 无法直接回退给 `0.3.x` 宿主。升级或验证前务必先备份，或新建独立 profile。
 
-Node.js 要求：Scriptor 8.4.8 插件包与 DSH `0.4.0-alpha.2` CLI 统一要求 `^24.22.3 || >=26.13.1`（桌面端自带 Node 24.22.3 运行时）。
+Node.js 要求：Scriptor 8.4.8 插件包与 DSH `0.4.0-rc.2` CLI 统一要求 `^24.22.3 || >=26.13.1`（桌面端自带 Node 24.22.3 运行时）。
 
 ```powershell
 dsh --profile scriptor --from-default-profile web --dump-config

@@ -29,7 +29,7 @@
     "node": "^24.22.3 || >=26.13.1"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.2-alpha.4",
+    "@deepseek-ai/cordis": "4.3.0",
     "@types/node": "^22.0.0",
     "eslint": "9.39.1",
     "typescript": "^5.5.0",

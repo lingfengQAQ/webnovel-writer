@@ -1,4 +1,4 @@
-# Based on DSH dsh-v0.4.0-alpha.2 (22f5e5ba5fe4990824a6d5101e75d752763d9ac0) standard preset.
+# Based on DSH dsh-v0.4.0-rc.2 (29eacede0b60be1d4943f53ab40854d55a207ffd) standard preset.
 # Canonical definition: packages/bundle/presets/writing.patch.yml; meta ships an identical copy.
 - insert:
     - id: preset-scriptor

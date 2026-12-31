@@ -5,7 +5,7 @@
 | 现象 | 检查与处理 |
 | --- | --- |
 | 书稿的文件头不见了，代码块也没有复制按钮 | 编辑器默认显示正文。在 **打开方式** 中选择 **Markdown**，查看已保存的 Markdown。切回 **编辑模式** 继续编辑 |
-| 启动报缺 `dsh-tool-executor-native`，或写入报 `reading 'get'` | 更新到 DSH 0.4.0-alpha.2 与 8.4.8 并重启。更早见对应表 |
+| 启动报缺 `dsh-tool-executor-native`，或写入报 `reading 'get'` | 更新到 DSH 0.4.0-rc.2 与 8.4.8 并重启。更早见对应表 |
 | CLI 启动或安装报 Node.js 版本不满足要求 | 需 Node.js `^24.22.3 \|\| >=26.13.1`。桌面端自带运行时 |
 | 确定性检查等脚本报找不到 `@deepseek-ai/dsh-llm` | 8.3.0 的脚本打包问题，更新到 8.4.8 并重启。不要向 profile 手动补装 DSH 框架包；仍失败时保留完整错误和安装版本 |
 | 工作区末行或按钮被裁切，切回书房后无法滚动 | 更新到 8.4.8。新版已修复 DSH 侧栏绑定和高度，升级后重启 |
@@ -17,7 +17,7 @@
 | 发“你好”也报 `Invalid schema for function 'novel_reference_analyze'` | 这是 8.1.0 的参考工具参数兼容问题。升级到 8.4.8 并重启。四个参考工具一并修复 |
 | `invalid skill name "工作台总控"` | 中文标题被当成了加载名称。实际调用是 `skill({"name":"novel-director"})`。8.2.0 已修正提示和技能路由表 |
 | 找不到 dsh/pnpm | 新开终端。核对 Node/npm 的全局安装目录是否在 PATH 里，再查看 `dsh --version` |
-| 安装插件报 `ERR_PNPM_ADDING_TO_ROOT` | 当前 DSH 0.4.0-alpha.2 需 pnpm 11.28.5。核对 `pnpm --version` 后重装 |
+| 安装插件报 `ERR_PNPM_ADDING_TO_ROOT` | 当前 DSH 0.4.0-rc.2 需 pnpm 11.28.5。核对 `pnpm --version` 后重装 |
 | 启动后没有 Web 页面 | 确认自定义 profile 来自 `--from-default-profile web`。基础 profile 不会自动变成 Web |
 | 安装 tgz 报路径被拆开 | 把文件放到有写权限、并且路径里没有空格的目录。只在外层加引号，可能仍解决不了当前 DSH 的转发限制 |
 | 安装时出现 missing peer 提示 | DSH 提供这些组件。如果实际启动时缺模块，按下方的版本修复步骤核对 DSH 和插件组合 |
@@ -108,7 +108,7 @@
 ## DSH 版本不对怎么修复
 
 1. 先按 [安装教程的版本对应表](install.md#dsh兼容范围与已验证版本) 确认目标。
-   8.4.8 和检索增强 8.4.8 配套 **0.4.0-alpha.2**。更早版本按上表选择。旧版 preview.6 和提供方 0.0.8 使用 **0.1.5-rc.2**。
+   8.4.8 和检索增强 8.4.8 配套 **0.4.0-rc.2**。更早版本按上表选择。旧版 preview.6 和提供方 0.0.8 使用 **0.1.5-rc.2**。
    宿主版本不匹配时，设置、工具和会话接口都会受影响。更高的版本也不代表已经兼容。
 
 2. 停止正在运行的 DSH 实例。
@@ -123,10 +123,10 @@
    npm prefix --global
    ```
 
-5. 如果当前是 npm 全局安装，按选定组合精确重装。下面的命令对应 **8.4.8** 与 **0.4.0-alpha.2**：
+5. 如果当前是 npm 全局安装，按选定组合精确重装。下面的命令对应 **8.4.8** 与 **0.4.0-rc.2**：
 
    ```powershell
-   npm install --global pnpm@11.28.5 @deepseek-ai/dsh@0.4.0-alpha.2
+   npm install --global pnpm@11.28.5 @deepseek-ai/dsh@0.4.0-rc.2
    ```
 
    如果使用已发布的 preview.6，把末尾改成 `@deepseek-ai/dsh@0.1.5-rc.2`，并使用对应的已发布插件。不要把它和 8.4.8 / 检索增强 8.4.8 混装。其他安装渠道使用它们自己的版本管理方式。
