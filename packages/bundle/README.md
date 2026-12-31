@@ -1,19 +1,19 @@
 # Webnovel Writer · 网文写作工作台
 
-Scriptor 8.4.8 适配 DSH 0.4.0-alpha.2（不再向下兼容 0.3.x；更早版本见安装教程版本对应表）。安装范围为 `>=0.4.0-alpha.1 <0.5.0-0`，插件包要求 Node.js `^24.22.3 || >=26.13.1`（桌面端自带运行时）；实际验证按具体版本记录。
+Scriptor 8.4.8 适配 DSH 0.4.0-rc.2（不再向下兼容 0.3.x；更早版本见安装教程版本对应表）。安装范围为 `>=0.4.0-alpha.1 <0.5.0-0`，插件包要求 Node.js `^24.22.3 || >=26.13.1`（桌面端自带运行时）；实际验证按具体版本记录。
 
 [产品主页](https://lingfengqaq.github.io/webnovel-writer/) · [新手教程](https://lingfengqaq.github.io/webnovel-writer/docs/beginner.html)
 
-> Scriptor 8.4.8 配套 **DSH 0.4.0-alpha.2**。旧格式先备份并使用书仓维护预览，按明确批准执行升级。
+> Scriptor 8.4.8 配套 **DSH 0.4.0-rc.2**。旧格式先备份并使用书仓维护预览，按明确批准执行升级。
 
 DSH 插件 `@linfengqaqtat/dsh-scriptor` 提供写作工作台。8.4.8包含12个写作与维护技能和八个脚本入口。
-Scriptor 插件包与 DSH `0.4.0-alpha.2` CLI 统一要求 Node.js `^24.22.3 || >=26.13.1`（桌面端自带运行时）。DSH 最低兼容版为 0.4.0-alpha.1。许可证 GPL-3.0-only。
+Scriptor 插件包与 DSH `0.4.0-rc.2` CLI 统一要求 Node.js `^24.22.3 || >=26.13.1`（桌面端自带运行时）。DSH 最低兼容版为 0.4.0-alpha.1。许可证 GPL-3.0-only。
 
 打开 Markdown 书稿后，在 **打开方式** 中选择 **Markdown** 查看文件头字段和代码块。切回 **编辑模式** 可继续编辑，未保存的文字会保留。
 
 ## 安装
 
-在 DSH 0.4.0-alpha.2 桌面端侧栏打开“插件 → 添加插件”，输入 `@linfengqaqtat/dsh-scriptor@8.4.8`，核对后安装并应用变更。桌面端自带运行时，不需要另外安装 Node/pnpm。
+在 DSH 0.4.0-rc.2 桌面端侧栏打开“插件 → 添加插件”，输入 `@linfengqaqtat/dsh-scriptor@8.4.8`，核对后安装并应用变更。桌面端自带运行时，不需要另外安装 Node/pnpm。
 
 以下是进阶用户创建独立 Web profile 的方式，不用于桌面端保留的 `desktop` profile：
 
@@ -42,13 +42,13 @@ dsh --profile webnovel --dump-config
 
 ## 8.4.8 更新与旧项目升级
 
-本版适配 DSH 0.4.0-alpha.2 的目录监听接口，不再向下兼容 DSH 0.3.x；更早版本见安装教程版本对应表。旧版本准备的待定稿包须重新准备、重新核对，再提交定稿。旧格式先备份、检查并预览整仓升级；安装不自动迁移书稿或对话。
+本版适配 DSH 0.4.0-rc.2 的目录监听接口，不再向下兼容 DSH 0.3.x；更早版本见安装教程版本对应表。旧版本准备的待定稿包须重新准备、重新核对，再提交定稿。旧格式先备份、检查并预览整仓升级；安装不自动迁移书稿或对话。
 
 编辑器支持选区/右键改写、续写、审读批注及行内采纳，采纳后还需保存。教程见 [新编辑器图文说明](https://github.com/lingfengQAQ/webnovel-writer/blob/v8/docs/user/editor.md)。
 
 **旧项目升级后请补充并确认作品契约的章节篇幅**：保留“阅读体验与情绪承诺”原内容，追加目标汉字数与宽松上下限，经原契约工具保存确认。未配置仍可使用，但不启用范围核对。脚本按实际正文汉字数检查，越界沿原文本规范发现项处置，不增加审批步骤。见 [升级与备份](https://github.com/lingfengQAQ/webnovel-writer/blob/v8/docs/user/upgrade-backup.md)。
 
-本次检索与桌宠同步升级至 DSH 0.4.0-alpha.2 与 React 19，安装仍可选；full 聚合主包和检索，不包含桌宠，不与单包入口重复安装。
+检索增强和桌宠可按需安装。full 聚合主包和检索，不包含桌宠，不与单包入口重复安装。
 
 ## 公开文档
 

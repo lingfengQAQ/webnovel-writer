@@ -2,22 +2,22 @@
 
 **[🌐 产品主页](https://lingfengqaq.github.io/webnovel-writer/) · [📖 新手教程](https://lingfengqaq.github.io/webnovel-writer/docs/beginner.html) · [下载正式版](https://github.com/lingfengQAQ/webnovel-writer/releases/latest)**
 
-> Scriptor 8.4.8 配套 **DSH 0.4.0-alpha.2**（不再向下兼容 DSH 0.3.x；0.3.x 请固定 8.4.6，0.2.2-rc.1–0.2.3-alpha.4 请固定 8.4.5，更早版本见[版本对应表](docs/user/install.md#dsh兼容范围与已验证版本)）。旧格式先备份并使用书仓维护预览，按明确批准执行升级。
+> Scriptor 8.4.8 配套 **DSH 0.4.0-rc.2**（不再向下兼容 DSH 0.3.x；0.3.x 请固定 8.4.6，0.2.2-rc.1–0.2.3-alpha.4 请固定 8.4.5，更早版本见[版本对应表](docs/user/install.md#dsh兼容范围与已验证版本)）。旧格式先备份并使用书仓维护预览，按明确批准执行升级。
 
-安装范围为 `>=0.4.0-alpha.1 <0.5.0-0`。Scriptor 插件包与 DSH `0.4.0-alpha.2` CLI 统一要求 Node.js `^24.22.3 || >=26.13.1`；桌面端自带运行时（内置 `24.22.3`）。可下载的版本和原件以 GitHub Release 为准。
+安装范围为 `>=0.4.0-alpha.1 <0.5.0-0`。Scriptor 插件包与 DSH `0.4.0-rc.2` CLI 统一要求 Node.js `^24.22.3 || >=26.13.1`；桌面端自带运行时（内置 `24.22.3`）。可下载的版本和原件以 GitHub Release 为准。
 
 基于 [DeepSeek Harness](https://www.deepseek.com/harness/) 的长篇小说写作工作台。把构想、设定、大纲、写章、审读、修改、定稿、记忆与导出放进一个能够暂停和继续的工作流程，作品以本地文件保存。
 
-**本文对应版本：8.4.8。** Windows 首发；重要作品使用前请备份。模型服务由你配置，调用可能产生费用。
+**本文对应版本：8.4.8。** 发行时使用 DSH 0.4.0-alpha.2，当前开发基线为 0.4.0-rc.2。 Windows 首发；重要作品使用前请备份。模型服务由你配置，调用可能产生费用。
 
 [![DSH Scriptor 项目介绍视频](docs/user/images/video-poster.png)](docs/user/media/intro.mp4)
 
 > 📹 **2 分钟视频快速了解 DSH Scriptor**：[点击播放或下载视频 (1080P/MP4)](docs/user/media/intro.mp4) · [字幕文件](docs/user/media/intro.srt)  
 > 视频演示了核心设计理念、全流程写作闭环、断更无损恢复以及书稿编辑器的交互操作。
 
-DSH Scriptor is a local-first fiction writing workspace for DeepSeek Harness. Version 8.4.8 supports DSH 0.4.0-alpha.2 and restores native Markdown preview in the manuscript tab. Preview shows the saved file, including YAML frontmatter and fenced code blocks. Unsaved edits stay in the editor.
+DSH Scriptor is a local-first fiction writing workspace for DeepSeek Harness. Version 8.4.8 supports DSH 0.4.0-rc.2 and restores native Markdown preview in the manuscript tab. Preview shows the saved file, including YAML frontmatter and fenced code blocks. Unsaved edits stay in the editor.
 
-**8.4.8升级须知：使用DSH 0.4.0-alpha.2，先备份作品。** 桌面端自带运行时（Node 24.22.3）；使用 CLI 需 Node.js `^24.22.3 || >=26.13.1`。旧线索/时间线正文前缀、非空旧记忆分类和旧特殊字符索引不再由正常读取自动转换。先用书仓检查与整仓升级预览，核对差异和影响，再决定是否批准升级。只安装插件不会迁移书稿。完整步骤见[升级说明](docs/user/upgrade-backup.md)。
+**8.4.8升级须知：使用DSH 0.4.0-rc.2，先备份作品。** 桌面端自带运行时（Node 24.22.3）；使用 CLI 需 Node.js `^24.22.3 || >=26.13.1`。旧线索/时间线正文前缀、非空旧记忆分类和旧特殊字符索引不再由正常读取自动转换。先用书仓检查与整仓升级预览，核对差异和影响，再决定是否批准升级。只安装插件不会迁移书稿。完整步骤见[升级说明](docs/user/upgrade-backup.md)。
 
 **书稿可以直接预览了。** 打开 Markdown 书稿，在 **打开方式** 中选择 **Markdown**，就能查看已保存的文件头字段和代码块。切回 **编辑模式** 继续编辑，未保存的文字仍在。详见[编辑器教程](docs/user/editor.md)。
 
@@ -83,10 +83,10 @@ Scriptor 将长篇小说的生产拆分为**作品设计**与**章节闭环**两
 ## 开始使用
 
 > [!IMPORTANT]
-> **适用 DSH 版本**：Scriptor `8.4.8` 推荐使用 **DSH `0.4.0-alpha.2`**（兼容范围 `>=0.4.0-alpha.1 <0.5.0-0`）；DSH `0.3.x` 请固定使用 `8.4.6`。
+> **适用 DSH 版本**：Scriptor `8.4.8` 推荐使用 **DSH `0.4.0-rc.2`**（兼容范围 `>=0.4.0-alpha.1 <0.5.0-0`）；DSH `0.3.x` 请固定使用 `8.4.6`。
 > DSH 0.4 会将工作区存储升级为 v3 并在会话日志中写入 `environment/change` 事件，在 0.4 中运行过的 profile 和会话无法直接回退给 `0.3.x` 宿主打开；升级前请先备份原 profile 与书仓，或使用新建的独立 profile。
 
-1. 安装配套的 **DSH 0.4.0-alpha.2**，打开侧栏 **插件 → 添加插件**。
+1. 安装配套的 **DSH 0.4.0-rc.2**，打开侧栏 **插件 → 添加插件**。
 2. 输入 `@linfengqaqtat/dsh-scriptor@8.4.8`，核对预览并安装，按提示应用变更。
 3. 配置聊天模型与凭据，新建对话并选择 **写作模式**，打开作品工作区，按 [第一本书与第一章](docs/user/first-book.md) 开始。
 
@@ -100,7 +100,7 @@ Scriptor 将长篇小说的生产拆分为**作品设计**与**章节闭环**两
 
 旧包迁移与备份见 [升级说明](docs/user/upgrade-backup.md)，不要同时启用旧检索包和新检索包。
 
-本次四包统一为8.4.8；检索增强与鲸鱼娘同步升级至 DSH 0.4.0-alpha.2 与 React 19。只更新你实际使用的组件；不用检索或桌宠就无需安装它们。已验证的推荐组合为同版本，full 的主包与检索由依赖一起更新，桌宠始终独立。
+四个插件包的版本均为 8.4.8。只更新你实际使用的组件；不用检索或桌宠就无需安装它们。已验证的推荐组合为同版本，full 的主包与检索由依赖一起更新，桌宠始终独立。
 
 ## 文档
 

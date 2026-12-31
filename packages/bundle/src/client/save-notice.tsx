@@ -1,7 +1,7 @@
 import React, { useCallback, useState, type ComponentType } from 'react'
 import { Button, DisclosureRow, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { AUTHOR_SAVE_SOURCE } from '../message-sources'
+import { AUTHOR_SAVE_SOURCE } from '../message-source-kinds'
 import { mainSessionOf, type ClientHost } from './host'
 
 type TriggerProps = ChatNodeViewProps<'turn-trigger'>

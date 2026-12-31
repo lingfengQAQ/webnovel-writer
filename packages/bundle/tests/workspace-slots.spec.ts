@@ -195,7 +195,7 @@ describe('原生文档打开与拦截（desktopFiles.open）', () => {
     expect(desktopFiles.open).toBe(originalDesktopOpen)
   })
 
-  it('真实 Cordis 4.2 Service 代理保留单独保存回调的调用方作用域，卸载后恢复原始 getter 且重载不叠加包装', async () => {
+  it('真实 Cordis Service 代理保留单独保存回调的调用方作用域，卸载后恢复原始 getter 且重载不叠加包装', async () => {
     const callerTag = Symbol('caller-tag')
     const nativeCalls: Array<{ service: string; request: unknown; callerTag: unknown }> = []
     class FakeRemoteNamespace extends Service {
@@ -313,7 +313,7 @@ describe('原生文档打开与拦截（desktopFiles.open）', () => {
       expect(openResolved).toHaveBeenCalledTimes(3)
       expect(nativeCalls.at(-1)).toMatchObject({ service: 'remote:desktopFiles', callerTag: 'caller-a' })
 
-      // Overlapping mounts on the same Cordis 4.2 Service proxy must not double-invoke or leak wrappers when disposed out of order (first then second).
+      // Overlapping mounts on the same Cordis Service proxy must not double-invoke or leak wrappers when disposed out of order (first then second).
       const overlapA = mountInterceptor()
       await overlapA.await()
       const overlapB = mountInterceptor()

@@ -455,5 +455,45 @@
     "repository": "deepseek-ai/deepseek-harness",
     "commit": "22f5e5ba5fe4990824a6d5101e75d752763d9ac0",
     "tag": "dsh-v0.4.0-alpha.2"
+  },
+  "@deepseek-ai/cosmokit@1.11.0": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
+  },
+  "@deepseek-ai/schemastery@3.21.0": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
+  },
+  "@deepseek-ai/dsh-brand@0.4.0-rc.2": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
+  },
+  "@deepseek-ai/dsh-scope@0.4.0-rc.2": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
+  },
+  "@deepseek-ai/dsh-system-prompt@0.4.0-rc.2": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
+  },
+  "@deepseek-ai/dsh-util-workspace-path@0.4.0-rc.2": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
+  },
+  "@deepseek-ai/dsh-credentials@0.4.0-rc.2": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
+  },
+  "@deepseek-ai/dsh-launch-environment@0.4.0-rc.2": {
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+    "tag": "dsh-v0.4.0-rc.2"
   }
 }
